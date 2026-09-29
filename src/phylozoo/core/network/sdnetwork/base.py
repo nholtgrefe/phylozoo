@@ -982,73 +982,24 @@ class MixedPhyNetwork(Generic[T]):
         Networks will not have undirected and directed edges with the same endpoints,
         so this method searches both directed and undirected edges (directed first).
         """
-        # Try directed edges first
         if self._graph._directed.has_edge(u, v, key=key):
-            # Get all directed edges between u and v
-            edges_data = self._graph._directed[u].get(v, {})
-            if not edges_data:
-                return {} if attr is None else None
+            edges_data = self._graph._directed[u][v]
+            kind = "directed"
+        elif self._graph._undirected.has_edge(u, v, key=key):
+            edges_data = self._graph._undirected[u][v]
+            kind = "undirected"
+        else:
+            raise PhyloZooValueError(f"Edge ({u}, {v}, key={key}) does not exist in the network.")
 
-            num_edges = len(edges_data)
-            if num_edges == 0:
-                return {} if attr is None else None
-            elif num_edges == 1:
-                first_key = next(iter(edges_data))
-                edge_attrs = edges_data[first_key]
-                if attr is None:
-                    return edge_attrs.copy()
-                else:
-                    return edge_attrs.get(attr)
-            else:
-                if key is None:
-                    raise PhyloZooValueError(
-                        f"Multiple parallel directed edges exist between {u} and {v}. "
-                        f"Must specify 'key' parameter to get attributes from a specific edge."
-                    )
-                if key not in edges_data:
-                    raise PhyloZooValueError(
-                        f"Edge ({u}, {v}, {key}) does not exist in the network."
-                    )
-                edge_attrs = edges_data[key]
-                if attr is None:
-                    return edge_attrs.copy()
-                else:
-                    return edge_attrs.get(attr)
-
-        # Try undirected edges
-        if self._graph._undirected.has_edge(u, v, key=key):
-            # Get all undirected edges between u and v
-            edges_data = self._graph._undirected[u].get(v, {})
-            if not edges_data:
-                return {} if attr is None else None
-
-            num_edges = len(edges_data)
-            if num_edges == 0:
-                return {} if attr is None else None
-            elif num_edges == 1:
-                first_key = next(iter(edges_data))
-                edge_attrs = edges_data[first_key]
-                if attr is None:
-                    return edge_attrs.copy()
-                else:
-                    return edge_attrs.get(attr)
-            else:
-                if key is None:
-                    raise PhyloZooValueError(
-                        f"Multiple parallel undirected edges exist between {u} and {v}. "
-                        f"Must specify 'key' parameter to get attributes from a specific edge."
-                    )
-                if key not in edges_data:
-                    raise PhyloZooValueError(
-                        f"Edge ({u}, {v}, {key}) does not exist in the network."
-                    )
-                edge_attrs = edges_data[key]
-                if attr is None:
-                    return edge_attrs.copy()
-                else:
-                    return edge_attrs.get(attr)
-
-        return {} if attr is None else None
+        if key is None:
+            if len(edges_data) > 1:
+                raise PhyloZooValueError(
+                    f"Multiple parallel {kind} edges exist between {u} and {v}. "
+                    f"Must specify 'key' parameter to get attributes from a specific edge."
+                )
+            key = next(iter(edges_data))
+        edge_attrs = edges_data[key]
+        return edge_attrs.copy() if attr is None else edge_attrs.get(attr)
 
     def get_branch_length(self, u: T, v: T, key: int | None = None) -> float | None:
         """
@@ -1065,6 +1016,11 @@ class MixedPhyNetwork(Generic[T]):
         -------
         float | None
             Branch length, or None if not set.
+
+        Raises
+        ------
+        PhyloZooValueError
+            If the edge does not exist, or if key is None and multiple parallel edges exist.
         """
         return self.get_edge_attribute(u, v, key, "branch_length")
 
@@ -1085,6 +1041,11 @@ class MixedPhyNetwork(Generic[T]):
         -------
         float | None
             Bootstrap support value (typically 0.0 to 1.0), or None if not set.
+
+        Raises
+        ------
+        PhyloZooValueError
+            If the edge does not exist, or if key is None and multiple parallel edges exist.
         """
         return self.get_edge_attribute(u, v, key, "bootstrap")
 
@@ -1113,7 +1074,8 @@ class MixedPhyNetwork(Generic[T]):
         Raises
         ------
         PhyloZooValueError
-            If the edge is undirected (gamma can only be on directed edges).
+            If the edge is undirected (gamma can only be on directed edges), if the
+            edge does not exist, or if key is None and multiple parallel edges exist.
         """
         # Gamma is only on directed hybrid edges - check if edge is undirected
         if self._graph._undirected.has_edge(u, v, key=key):
@@ -1121,9 +1083,6 @@ class MixedPhyNetwork(Generic[T]):
                 f"Gamma values cannot be set on undirected edges. "
                 f"Edge ({u}, {v}, key={key}) is undirected."
             )
-        # Gamma is only on directed hybrid edges
-        if not self._graph._directed.has_edge(u, v, key=key):
-            return None
         return self.get_edge_attribute(u, v, key, "gamma")
 
     # ========== Graph Query Operations (Delegated) ==========

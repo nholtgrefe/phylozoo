@@ -365,71 +365,48 @@ def _compute_caterpillar_gammas(
     """
     Compute gamma values for hybrid edges in a caterpillar structure.
 
-    For a hybrid node with in-degree k > 2, we create a caterpillar where each
-    caterpillar node becomes a hybrid node with 2 incoming edges. The gammas
-    are computed to preserve ratios as we go down the caterpillar.
+    For a hybrid node with parents ``u_1, ..., u_k`` (k > 2), the caterpillar has
+    nodes ``cat_1, ..., cat_{k-1}``: ``cat_1`` has parents ``u_1, u_2`` and ``cat_i``
+    (i > 1) has parents ``cat_{i-1}, u_{i+1}``. The gammas are chosen such that the
+    product of gammas along the path from each ``u_j`` to ``cat_{k-1}`` equals the
+    original gamma of edge ``(u_j, v)``. With ``S_i = g_1 + ... + g_i``, caterpillar
+    node ``cat_i`` gets the pair ``(S_i / S_{i+1}, g_{i+1} / S_{i+1})``.
 
     Parameters
     ----------
     original_gammas : list[float]
-        List of original gamma values for edges entering the hybrid node,
-        in order. All edges go into the caterpillar (the node is replaced).
+        Original gamma values of the edges entering the hybrid node, in order.
         Must sum to 1.0.
 
     Returns
     -------
     list[tuple[float, float]]
-        List of (gamma1, gamma2) pairs for each caterpillar hybrid node.
-        Each pair sums to 1.0. The first pair preserves the ratio of the
-        original top two edges. Subsequent pairs use (1.0 - next, next)
-        where gamma1 is for the tree edge from previous cat node and gamma2
-        is for the hybrid edge from the next parent.
+        One ``(gamma_left, gamma_right)`` pair per caterpillar node, each summing
+        to 1.0. ``gamma_left`` belongs to the edge from ``u_1`` (first node) or from
+        the previous caterpillar node; ``gamma_right`` to the edge from the next
+        original parent. If ``S_{i+1}`` is 0, the pair falls back to the split that
+        is uniform over the original parents, ``(i / (i + 1), 1 / (i + 1))``.
 
     Examples
     --------
-    >>> # Original: [0.1, 0.2, 0.3, 0.4] (sums to 1.0)
-    >>> # First pair preserves 0.1:0.2 = 1:2 ratio = (0.3333, 0.6666)
-    >>> gammas = _compute_caterpillar_gammas([0.1, 0.2, 0.3, 0.4])
-    >>> len(gammas) == 3
-    True
-    >>> # First pair: (0.1/(0.1+0.2), 0.2/(0.1+0.2)) = (0.3333, 0.6666)
-    >>> abs(gammas[0][0] - 0.3333) < 0.01 and abs(gammas[0][1] - 0.6666) < 0.01
-    True
-    >>> # Second pair: (1.0 - 0.3, 0.3) = (0.7, 0.3)
-    >>> abs(gammas[1][0] - 0.7) < 0.01 and abs(gammas[1][1] - 0.3) < 0.01
-    True
-    >>> # Third pair: (1.0 - 0.4, 0.4) = (0.6, 0.4)
-    >>> abs(gammas[2][0] - 0.6) < 0.01 and abs(gammas[2][1] - 0.4) < 0.01
-    True
+    >>> pairs = _compute_caterpillar_gammas([0.1, 0.2, 0.3, 0.4])
+    >>> [(round(a, 4), round(b, 4)) for a, b in pairs]
+    [(0.3333, 0.6667), (0.5, 0.5), (0.6, 0.4)]
+    >>> # Path products reproduce the original gammas
+    >>> a, b, c = pairs
+    >>> [round(x, 4) for x in (a[0] * b[0] * c[0], a[1] * b[0] * c[0], b[1] * c[0], c[1])]
+    [0.1, 0.2, 0.3, 0.4]
     """
-    if len(original_gammas) < 2:
-        return []
-
-    g1 = original_gammas[0]  # First edge is kept with its original gamma
-    remaining = original_gammas[1:]  # Rest go into caterpillar
-
-    if len(remaining) == 1:
-        # Only one remaining edge: (1.0 - next, next)
-        g2 = remaining[0]
-        return [(1.0 - g2, g2)]
-
-    # First caterpillar node: preserves ratio of top two edges
-    g2 = remaining[0]
-    top_two_total = g1 + g2
-    if top_two_total == 0:
-        first_pair = (0.5, 0.5)
-    else:
-        first_pair = (g1 / top_two_total, g2 / top_two_total)
-
-    caterpillar_pairs = [first_pair]
-
-    # Process remaining edges: each pair is (1.0 - next, next)
-    for i in range(1, len(remaining)):
-        g_next = remaining[i]
-        pair = (1.0 - g_next, g_next)
-        caterpillar_pairs.append(pair)
-
-    return caterpillar_pairs
+    pairs: list[tuple[float, float]] = []
+    cumulative = original_gammas[0] if original_gammas else 0.0
+    for i, g_next in enumerate(original_gammas[1:], start=1):
+        total = cumulative + g_next
+        if total > 0:
+            pairs.append((cumulative / total, g_next / total))
+        else:
+            pairs.append((i / (i + 1), 1 / (i + 1)))
+        cumulative = total
+    return pairs
 
 
 def _binary_resolve_tree_nodes(
@@ -555,10 +532,10 @@ def _binary_resolve_hybrid_nodes(
 
     - The function modifies the graph in place.
     - Branch_length and gamma attributes are preserved on edges.
-    - Gamma values are computed using _compute_caterpillar_gammas to preserve ratios.
-      The top two hybrid edges (u1 -> cat1, u2 -> cat1) preserve the ratio of the
-      original top two edges. Subsequent caterpillar nodes use (1.0 - gamma_next, gamma_next)
-      for the tree edge and hybrid edge respectively.
+    - If the hybrid node has gamma values, the caterpillar edges get gammas from
+      _compute_caterpillar_gammas, so that the product of gammas along the path from
+      each original parent equals its original gamma. If it has no gamma values, no
+      gammas are added.
     - New caterpillar edges get branch_length=0.0 if has_branch_lengths is True.
     - The high in-degree node is completely removed and replaced by caterpillar nodes.
     - Structure: For node v with parents [u1, u2, u3, u4], creates:
@@ -587,12 +564,17 @@ def _binary_resolve_hybrid_nodes(
 
         # Collect all incoming edges and their data (with gammas)
         in_edges_data = {}
-        original_gammas = []
         for u in in_neighbors:
             edge_data = next(iter(graph._graph[u][v].values()))
-            original_gammas.append(edge_data.get("gamma", 0.0))
             in_edges_data[u] = _filter_attrs(edge_data)
             graph.remove_edge(u, v)
+
+        # Gammas are all-or-nothing per hybrid node; only resolve them if present
+        caterpillar_pairs: list[tuple[float, float]] | None = None
+        if all("gamma" in in_edges_data[u] for u in in_neighbors):
+            caterpillar_pairs = _compute_caterpillar_gammas(
+                [in_edges_data[u]["gamma"] for u in in_neighbors]
+            )
 
         # Collect all outgoing edges (to reconnect to last caterpillar node)
         out_successors = list(graph.successors(v))
@@ -605,71 +587,29 @@ def _binary_resolve_hybrid_nodes(
         # Remove the node
         graph.remove_node(v)
 
-        # Compute caterpillar gammas
-        caterpillar_pairs = _compute_caterpillar_gammas(original_gammas)
-
         # Build caterpillar: u1 -> cat1, u2 -> cat1, cat1 -> cat2, u3 -> cat2, cat2 -> cat3, u4 -> cat3
         first_u = in_neighbors[0]
-        rest_u = in_neighbors[1:]
-
-        if len(rest_u) == 1:
-            # Special case: only one additional edge
-            # Create single caterpillar node: u1 -> cat1, u2 -> cat1
+        last_cat = None
+        for i, u in enumerate(in_neighbors[1:]):
             cat_node = next(graph.generate_node_ids(1))
             graph.add_node(cat_node)
 
-            gamma_cumulative, gamma_next = caterpillar_pairs[0]
+            if i == 0:
+                # First caterpillar node receives from u1 (original edge attributes)
+                left_u = first_u
+                left_attrs = in_edges_data[first_u].copy()
+            else:
+                # Subsequent caterpillar nodes receive from the previous caterpillar node
+                left_u = last_cat
+                left_attrs = {"branch_length": 0.0} if has_branch_lengths else {}
+            right_attrs = in_edges_data[u].copy()
 
-            # Edge from u1 to cat_node (with gamma)
-            cum_attrs = in_edges_data[first_u].copy()
-            cum_attrs["gamma"] = gamma_cumulative
-            graph.add_edge(first_u, cat_node, **cum_attrs)
+            if caterpillar_pairs is not None:
+                left_attrs["gamma"], right_attrs["gamma"] = caterpillar_pairs[i]
 
-            # Hybrid edge: u2 -> cat_node (with gamma)
-            hybrid_attrs = in_edges_data[rest_u[0]].copy()
-            hybrid_attrs["gamma"] = gamma_next
-            graph.add_edge(rest_u[0], cat_node, **hybrid_attrs)
-
+            graph.add_edge(left_u, cat_node, **left_attrs)
+            graph.add_edge(u, cat_node, **right_attrs)
             last_cat = cat_node
-        else:
-            # Multiple additional edges: build caterpillar chain
-            # Structure: u1 -> cat1, u2 -> cat1, cat1 -> cat2, u3 -> cat2, cat2 -> cat3, u4 -> cat3
-            last_cat = None
-            for i, u in enumerate(rest_u):
-                # Create caterpillar node for this neighbor
-                cat_node = next(graph.generate_node_ids(1))
-                graph.add_node(cat_node)
-
-                # Get gamma pair for this caterpillar node
-                gamma_cumulative, gamma_next = caterpillar_pairs[i]
-
-                if i == 0:
-                    # First caterpillar node: receives from u1 and u2
-                    # Top two hybrid edges preserve the ratio of original top two edges
-                    # Edge from u1 to cat_node (with gamma preserving ratio)
-                    cum_attrs = in_edges_data[first_u].copy()
-                    cum_attrs["gamma"] = gamma_cumulative
-                    graph.add_edge(first_u, cat_node, **cum_attrs)
-
-                    # Hybrid edge: u2 -> cat_node (with gamma preserving ratio)
-                    hybrid_attrs = in_edges_data[u].copy()
-                    hybrid_attrs["gamma"] = gamma_next
-                    graph.add_edge(u, cat_node, **hybrid_attrs)
-                else:
-                    # Subsequent caterpillar nodes: receive from previous cat and next u
-                    # Tree edge from previous hybrid node: (1.0 - gamma_next, gamma_next)
-                    tree_attrs = {}
-                    if has_branch_lengths:
-                        tree_attrs["branch_length"] = 0.0
-                    tree_attrs["gamma"] = gamma_cumulative  # This is (1.0 - gamma_next)
-                    graph.add_edge(last_cat, cat_node, **tree_attrs)
-
-                    # Hybrid edge: u -> cat_node (with gamma_next)
-                    hybrid_attrs = in_edges_data[u].copy()
-                    hybrid_attrs["gamma"] = gamma_next
-                    graph.add_edge(u, cat_node, **hybrid_attrs)
-
-                last_cat = cat_node
 
         # Reconnect all outgoing edges from v to the last caterpillar node
         for succ in out_successors:
@@ -711,10 +651,10 @@ def binary_resolution(network: DirectedPhyNetwork) -> DirectedPhyNetwork:
       caterpillar structures are assigned branch_length=0.0. Original edges keep
       their branch_length values.
     - Gamma handling (for high in-degree nodes only):
-      The top two hybrid edges in the caterpillar maintain the same ratio as the
-      original top two hybrid edges. As we go down the caterpillar, each new hybrid
-      edge's gamma accounts for the cumulative probability from previous edges.
-      Gamma values are computed using _compute_caterpillar_gammas().
+      If a hybrid node has gamma values, the gammas on its caterpillar are chosen so
+      that the product of gammas along the path from each original parent equals that
+      parent's original gamma, so displayed-tree probabilities are unchanged. If the
+      hybrid node has no gamma values, none are added.
     - Node labels are preserved
     - The network must not have parallel edges
 

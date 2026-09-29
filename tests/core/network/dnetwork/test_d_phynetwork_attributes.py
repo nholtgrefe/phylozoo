@@ -16,6 +16,8 @@ import math
 
 import pytest
 
+from phylozoo.utils.exceptions import PhyloZooValueError
+
 from phylozoo.core.network import DirectedPhyNetwork
 
 
@@ -35,9 +37,10 @@ class TestGetEdgeAttribute:
         assert net.get_edge_attribute(3, 1, attr="branch_length") is None
 
     def test_get_edge_attribute_nonexistent_edge(self) -> None:
-        """Test getting attribute from non-existent edge."""
+        """Test that getting an attribute from a non-existent edge raises."""
         net = DirectedPhyNetwork(edges=[(3, 1)], nodes=[(1, {"label": "A"})])
-        assert net.get_edge_attribute(3, 999, attr="branch_length") is None
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            net.get_edge_attribute(3, 999, attr="branch_length")
 
     def test_get_edge_attribute_custom(self) -> None:
         """Test getting custom edge attribute."""
@@ -756,3 +759,28 @@ class TestAttributeEdgeCases:
         # Check a few attributes
         assert net.get_edge_attribute(3, 1, attr="attr0") == 0
         assert net.get_edge_attribute(3, 1, attr="attr99") == 99
+
+
+class TestGetterNonexistentEdge:
+    """Attribute getters raise on edges that do not exist."""
+
+    def test_wrong_key_on_single_edge_raises(self) -> None:
+        """A key that does not match the single edge between u and v raises."""
+        net = DirectedPhyNetwork(edges=[(3, 1)], nodes=[(1, {"label": "A"})])
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            net.get_edge_attribute(3, 1, key=5)
+
+    def test_reversed_edge_raises(self) -> None:
+        """A directed edge looked up in the wrong orientation does not exist."""
+        net = DirectedPhyNetwork(
+            edges=[{"u": 3, "v": 1, "branch_length": 0.5}], nodes=[(1, {"label": "A"})]
+        )
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            net.get_branch_length(1, 3)
+
+    @pytest.mark.parametrize("getter", ["get_branch_length", "get_bootstrap", "get_gamma"])
+    def test_getters_raise(self, getter: str) -> None:
+        """get_branch_length, get_bootstrap and get_gamma raise on a missing edge."""
+        net = DirectedPhyNetwork(edges=[(3, 1)], nodes=[(1, {"label": "A"})])
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            getattr(net, getter)(3, 999)

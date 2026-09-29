@@ -155,3 +155,80 @@ class TestBinaryResolution:
         assert 10 not in result._graph.nodes()
         assert 11 not in result._graph.nodes()
         assert 6 not in result._graph.nodes()
+
+
+def _four_parent_hybrid(gammas: list[float] | None) -> DirectedPhyNetwork:
+    """Network whose hybrid node 6 has parents 7, 8, 9, 10 (optionally with gammas)."""
+    parents = [7, 8, 9, 10]
+    hybrid_edges = [
+        {"u": p, "v": 6} if gammas is None else {"u": p, "v": 6, "gamma": g}
+        for p, g in zip(parents, gammas or [None] * 4)
+    ]
+    return DirectedPhyNetwork(
+        edges=[
+            (13, 11),
+            (13, 12),
+            (11, 7),
+            (11, 8),
+            (12, 9),
+            (12, 10),
+            (7, 1),
+            (8, 2),
+            (9, 3),
+            (10, 4),
+            (6, 5),
+            *hybrid_edges,
+        ],
+        nodes=[(i, {"label": label}) for i, label in enumerate("ABCDX", start=1)],
+    )
+
+
+def _path_gamma(net: DirectedPhyNetwork, parent: int, leaf: int = 5) -> float:
+    """Product of gammas on the path from ``parent`` down the caterpillar to ``leaf``."""
+    node = next(c for c in net._graph.successors(parent) if c not in net.leaves)
+    prob = net.get_gamma(parent, node)
+    while leaf not in net._graph.successors(node):
+        child = next(iter(net._graph.successors(node)))
+        prob *= net.get_gamma(node, child)
+        node = child
+    return prob
+
+
+class TestBinaryResolutionGammas:
+    """Gamma handling when resolving high in-degree hybrid nodes."""
+
+    def test_compute_caterpillar_gammas(self) -> None:
+        """Docstring example: pairs reproduce the original gammas as path products."""
+        from phylozoo.core.network.dnetwork.transformations import _compute_caterpillar_gammas
+
+        pairs = _compute_caterpillar_gammas([0.1, 0.2, 0.3, 0.4])
+        assert [(round(a, 4), round(b, 4)) for a, b in pairs] == [
+            (0.3333, 0.6667),
+            (0.5, 0.5),
+            (0.6, 0.4),
+        ]
+        a, b, c = pairs
+        products = (a[0] * b[0] * c[0], a[1] * b[0] * c[0], b[1] * c[0], c[1])
+        assert products == pytest.approx((0.1, 0.2, 0.3, 0.4))
+
+    def test_compute_caterpillar_gammas_zero_prefix(self) -> None:
+        """A zero-mass prefix falls back to a split that is uniform over parents."""
+        from phylozoo.core.network.dnetwork.transformations import _compute_caterpillar_gammas
+
+        pairs = _compute_caterpillar_gammas([0.0, 0.0, 1.0])
+        assert pairs == [(0.5, 0.5), (0.0, 1.0)]
+
+    def test_gammas_preserved_as_path_products(self) -> None:
+        """Each original parent keeps its inheritance probability after resolution."""
+        gammas = [0.1, 0.2, 0.3, 0.4]
+        result = binary_resolution(_four_parent_hybrid(gammas))
+        assert is_binary(result)
+        for parent, gamma in zip([7, 8, 9, 10], gammas):
+            assert _path_gamma(result, parent) == pytest.approx(gamma)
+
+    def test_no_gammas_added_when_absent(self) -> None:
+        """Resolving a hybrid without gammas must not invent gamma values."""
+        result = binary_resolution(_four_parent_hybrid(None))
+        assert is_binary(result)
+        for _, _, data in result._graph.edges(data=True):
+            assert "gamma" not in data

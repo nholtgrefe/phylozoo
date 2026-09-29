@@ -874,37 +874,19 @@ class DirectedPhyNetwork(IOMixin, Generic[T]):
         >>> net.get_edge_attribute(2, 1)  # Get all attributes
         {}
         """
-        if not self.has_edge(u, v):
-            return {} if attr is None else None
+        if not self._graph.has_edge(u, v, key):
+            raise PhyloZooValueError(f"Edge ({u}, {v}, key={key}) does not exist in the network.")
 
-        # Check if parallel edges exist
         edges_data = self._graph._graph[u][v]
-        num_edges = len(edges_data)
-
-        if num_edges == 0:
-            return {} if attr is None else None
-        elif num_edges == 1:
-            # Single edge - key not needed
-            first_key = next(iter(edges_data))
-            edge_attrs = edges_data[first_key]
-            if attr is None:
-                return edge_attrs.copy()
-            else:
-                return edge_attrs.get(attr)
-        else:
-            # Multiple parallel edges - key is required
-            if key is None:
+        if key is None:
+            if len(edges_data) > 1:
                 raise PhyloZooValueError(
                     f"Multiple parallel edges exist between {u} and {v}. "
                     f"Must specify 'key' parameter to get attributes from a specific edge."
                 )
-            if key not in edges_data:
-                raise PhyloZooValueError(f"Edge ({u}, {v}, {key}) does not exist in the network.")
-            edge_attrs = edges_data[key]
-            if attr is None:
-                return edge_attrs.copy()
-            else:
-                return edge_attrs.get(attr)
+            key = next(iter(edges_data))
+        edge_attrs = edges_data[key]
+        return edge_attrs.copy() if attr is None else edge_attrs.get(attr)
 
     def get_branch_length(self, u: T, v: T, key: int | None = None) -> float | None:
         """
@@ -921,6 +903,11 @@ class DirectedPhyNetwork(IOMixin, Generic[T]):
         -------
         float | None
             Branch length, or None if not set.
+
+        Raises
+        ------
+        PhyloZooValueError
+            If the edge does not exist, or if key is None and multiple parallel edges exist.
 
         Examples
         --------
@@ -950,6 +937,11 @@ class DirectedPhyNetwork(IOMixin, Generic[T]):
         -------
         float | None
             Bootstrap support value (typically 0.0 to 1.0), or None if not set.
+
+        Raises
+        ------
+        PhyloZooValueError
+            If the edge does not exist, or if key is None and multiple parallel edges exist.
 
         Examples
         --------
@@ -982,6 +974,11 @@ class DirectedPhyNetwork(IOMixin, Generic[T]):
         -------
         float | None
             Gamma value, or None if not set.
+
+        Raises
+        ------
+        PhyloZooValueError
+            If the edge does not exist, or if key is None and multiple parallel edges exist.
 
         Examples
         --------

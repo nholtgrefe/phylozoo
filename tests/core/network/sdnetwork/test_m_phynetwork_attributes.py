@@ -14,6 +14,8 @@ This module tests all aspects of edge attribute handling including:
 
 import pytest
 
+from phylozoo.utils.exceptions import PhyloZooValueError
+
 from phylozoo.core.network.sdnetwork import MixedPhyNetwork
 from tests.core.network.sdnetwork.conftest import expect_mixed_network_warning
 
@@ -57,13 +59,14 @@ class TestGetEdgeAttribute:
         assert net.get_edge_attribute(3, 1, attr="branch_length") is None
 
     def test_get_edge_attribute_nonexistent_edge(self) -> None:
-        """Test getting attribute from non-existent edge."""
+        """Test that getting an attribute from a non-existent edge raises."""
         with expect_mixed_network_warning():
             net = MixedPhyNetwork(
                 undirected_edges=[(3, 1), (3, 2), (3, 4)],
                 nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (4, {"label": "C"})],
             )
-        assert net.get_edge_attribute(3, 999, attr="branch_length") is None
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            net.get_edge_attribute(3, 999, attr="branch_length")
 
     def test_get_edge_attribute_custom(self) -> None:
         """Test getting custom edge attribute."""
@@ -656,3 +659,37 @@ class TestCustomAttributes:
         assert net.get_edge_attribute(3, 1, attr="custom1") == "a"
         assert net.get_edge_attribute(3, 1, attr="custom2") == 123
         assert net.get_edge_attribute(3, 1, attr="custom3") == [1, 2, 3]
+
+
+class TestGetterNonexistentEdge:
+    """Attribute getters raise on edges that do not exist."""
+
+    def test_wrong_key_raises(self) -> None:
+        """A key that does not match the edge between u and v raises."""
+        with expect_mixed_network_warning():
+            net = MixedPhyNetwork(
+                undirected_edges=[(3, 1), (3, 2), (3, 4)],
+                nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (4, {"label": "C"})],
+            )
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            net.get_edge_attribute(3, 1, key=5)
+
+    def test_undirected_edge_both_orientations(self) -> None:
+        """Undirected edges can be looked up in either orientation."""
+        with expect_mixed_network_warning():
+            net = MixedPhyNetwork(
+                undirected_edges=[{"u": 3, "v": 1, "branch_length": 0.5}, (3, 2), (3, 4)],
+                nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (4, {"label": "C"})],
+            )
+        assert net.get_branch_length(1, 3) == 0.5
+
+    @pytest.mark.parametrize("getter", ["get_branch_length", "get_bootstrap", "get_gamma"])
+    def test_getters_raise(self, getter: str) -> None:
+        """get_branch_length, get_bootstrap and get_gamma raise on a missing edge."""
+        with expect_mixed_network_warning():
+            net = MixedPhyNetwork(
+                undirected_edges=[(3, 1), (3, 2), (3, 4)],
+                nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (4, {"label": "C"})],
+            )
+        with pytest.raises(PhyloZooValueError, match="does not exist"):
+            getattr(net, getter)(3, 999)

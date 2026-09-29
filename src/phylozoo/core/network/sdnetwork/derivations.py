@@ -570,9 +570,10 @@ def _branch_lengths(network: SemiDirectedPhyNetwork) -> dict[tuple[Any, Any, int
     """
     lengths: dict[tuple[Any, Any, int], float] = {}
     for u, v, key in network._graph._combined.edges(keys=True):
+        # _combined is undirected, so a directed edge may come out reversed
+        if not network.has_edge(u, v, key):
+            u, v = v, u
         length = network.get_branch_length(u, v, key)
-        if length is None:
-            length = network.get_branch_length(v, u, key)
         if length is None:
             length = 1.0
         lengths[(u, v, key)] = length

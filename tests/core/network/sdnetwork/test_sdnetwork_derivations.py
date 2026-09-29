@@ -2274,9 +2274,8 @@ class TestDistancesBlobDecompositionSD:
 
         weighted = nx.Graph()
         for u, v, key in graph._combined.edges(keys=True):
-            length = network.get_branch_length(u, v, key)
-            if length is None:
-                length = network.get_branch_length(v, u, key)
+            a, b = (u, v) if network.has_edge(u, v, key) else (v, u)
+            length = network.get_branch_length(a, b, key)
             weighted.add_edge(u, v, weight=1.0 if length is None else length)
         leaves = [network._label_to_node[taxon] for taxon in taxa]
         matrix = np.zeros((len(taxa), len(taxa)))
