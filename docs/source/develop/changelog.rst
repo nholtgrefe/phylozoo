@@ -21,6 +21,10 @@ Changed
   ``#H1:0.5::0.6``) instead of ``[&gamma=...]`` comments, which no other network tool reads
   and which PhyloZoo itself could not read back on a hybrid marker. Files written by
   earlier versions with gamma or bootstrap comments after a hybrid marker are not read.
+* The ``pz-cladogram`` layout (the default for directed networks) defaults to
+  ``direction='LR'`` (root on the left, leaves in a column on the right with horizontal
+  labels) instead of ``'TD'``. Pass ``direction='TD'`` for the previous top-down drawing.
+  ``pz-layered`` stays top-down by default.
 
 Fixed
 """""

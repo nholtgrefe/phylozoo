@@ -44,7 +44,7 @@ def compute_pz_cladogram_layout(
     leaf_gap: float = 1.0,
     trials: int = 10,
     seed: int | None = 0,
-    direction: str = "TD",
+    direction: str = "LR",
     x_scale: float = 1.0,
     y_scale: float = 1.0,
     align_leaves: bool = True,
@@ -90,13 +90,13 @@ def compute_pz_cladogram_layout(
         Random seed for the restarts; None draws a fresh seed. By default 0.
     direction : str, optional
         Layout direction: 'TD' (root at the top) or 'LR' (root on the left).
-        By default 'TD'.
+        By default 'LR'.
     x_scale : float, optional
         Scaling factor applied to x coordinates. By default 1.0.
     y_scale : float, optional
         Scaling factor applied to y coordinates. By default 1.0.
     align_leaves : bool, optional
-        Put all leaves on the bottom layer. By default True.
+        Put all leaves on the last layer (right, or bottom for 'TD'). By default True.
     rectangular : bool, optional
         Draw edges as orthogonal elbows (backbone edges run along the parent's
         layer and then into the child, reticulate edges enter the hybrid node

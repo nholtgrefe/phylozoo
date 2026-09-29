@@ -37,8 +37,8 @@ def save(net, name, size=(9, 7), **kwargs):
     plt.close(fig)
 
 
-save(dnet, "d_cladogram.png", size=(11, 6))
-save(dnet, "d_cladogram_lr.png", size=(8, 9), direction="LR")
+save(dnet, "d_cladogram.png", size=(8, 9))
+save(dnet, "d_cladogram_td.png", size=(11, 6), direction="TD")
 save(dnet, "d_layered_aligned.png", size=(11, 6), layout="pz-layered", align_leaves=True)
 save(dnet, "d_radial.png", layout="pz-radial")
 save(sd, "sd_unrooted.png")

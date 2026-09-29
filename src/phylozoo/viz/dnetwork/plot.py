@@ -133,7 +133,7 @@ def plot_dnetwork(
     leaf_label_direction: tuple[float, float] | None = None
     if layered and layout_kwargs.get("align_leaves", layout != "pz-layered"):
         # Leaves form the bottom (or right) layer: point their labels away from it.
-        left_right = str(layout_kwargs.get("direction", "TD")).upper() == "LR"
+        left_right = str(computed_layout.parameters["direction"]).upper() == "LR"
         leaf_label_direction = (1.0, 0.0) if left_right else (0.0, -1.0)
 
     render_layout(

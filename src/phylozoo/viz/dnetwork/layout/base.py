@@ -37,10 +37,10 @@ class DNetLayout(DMGraphLayout[T]):
     ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'})]
     ... )
     >>> layout = compute_pz_cladogram_layout(net)
-    >>> layout.get_position(1)  # leaves on the bottom layer, root centred above
-    (-0.5, -0.5)
+    >>> layout.get_position(1)  # leaves on the right layer, root centred on the left
+    (0.5, 0.5)
     >>> layout.get_position(3)
-    (0.0, 0.5)
+    (-0.5, 0.0)
     >>> layout.algorithm
     'pz-cladogram'
 

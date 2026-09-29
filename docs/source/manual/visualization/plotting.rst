@@ -74,8 +74,8 @@ that can also be called directly to obtain node positions and edge routes withou
   - ``trials`` (int, default 10) — Number of ordering attempts (the first from the node order, the rest from random orders
     of the crossing-relevant nodes; trees need only one);
   - ``seed`` (int or None, default 0) — Random seed for the restarts;
-  - ``direction`` (str, default ``'TD'``) — ``'TD'`` (root at the top) or ``'LR'`` (root on the left);
-  - ``align_leaves`` (bool, default True) — Put all leaves on the bottom layer;
+  - ``direction`` (str, default ``'LR'``) — ``'TD'`` (root at the top) or ``'LR'`` (root on the left);
+  - ``align_leaves`` (bool, default True) — Put all leaves on the last layer (right, or bottom for ``'TD'``);
   - ``rectangular`` (bool, default True) — Draw edges as orthogonal elbows (backbone edges along the parent's layer
     and then into the child, reticulate edges entering the hybrid sideways along its layer); ``False`` gives straight lines;
   - ``horizontal_reticulations`` (bool or None, default None) — Lower the parent of every reticulate edge onto the
@@ -84,7 +84,7 @@ that can also be called directly to obtain node positions and edge routes withou
   - ``x_scale`` / ``y_scale`` (float, default 1.0) — Scaling factors for the coordinates.
 
   Recommended: ``plot(net)`` for the classic rectangular network drawing, ``plot(net, rectangular=False)`` for
-  straight edges, ``plot(net, direction='LR')`` with horizontal leaf labels for long taxon names.
+  straight edges, ``plot(net, direction='TD')`` for a top-down drawing with the root at the top.
 * **pz-layered** (:func:`~phylozoo.viz.dnetwork.layout.layered.compute_pz_layered_layout`;
   :class:`~phylozoo.core.network.dnetwork.base.DirectedPhyNetwork` only) — Self-contained layered
   (Sugiyama) layout in the spirit of Graphviz ``dot``: longest-path layers, edges spanning several layers routed
@@ -98,7 +98,7 @@ that can also be called directly to obtain node positions and edge routes withou
   - ``node_gap`` (float, default 1.0) — Minimum spacing between nodes of a layer;
   - ``sweeps`` (int, default 8) — Number of down-and-up ordering sweeps;
   - ``direction`` (str, default ``'TD'``) — ``'TD'`` or ``'LR'``;
-  - ``align_leaves`` (bool, default False) — Put all leaves on the bottom layer;
+  - ``align_leaves`` (bool, default False) — Put all leaves on the last layer (right, or bottom for ``'TD'``);
   - ``rectangular`` (bool, default False) — Draw every edge segment as an orthogonal elbow; the last segment into a
     hybrid node arrives sideways;
   - ``x_scale`` / ``y_scale`` (float, default 1.0) — Scaling factors for the coordinates.

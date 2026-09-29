@@ -110,8 +110,9 @@ drawing hybrid nodes are pink and hybrid edges red with an arrowhead at the hybr
 pz-cladogram
 ^^^^^^^^^^^^
 
-The default layout for directed networks is a rectangular layered drawing with the root at the
-top and the leaves aligned at the bottom. Every node hangs below one of its parents, sibling
+The default layout for directed networks is a rectangular layered drawing with the root on the
+left and the leaves aligned in a column on the right, with horizontal labels, which suits long
+taxon names. Every node hangs off one of its parents, sibling
 subtrees stay together, and where the network allows it the parent of a hybrid edge is lowered
 onto the hybrid's layer so the edge is horizontal. Only hybrid edges carry an arrowhead, since
 the direction is implied by the drawing.
@@ -125,24 +126,23 @@ the direction is implied by the drawing.
 .. figure:: ../images/tutorial_viz/d_cladogram.png
    :alt: pz-cladogram layout
    :align: center
-   :width: 100%
+   :width: 70%
 
    ``plot(dnet)``: the default ``pz-cladogram`` layout.
 
-``direction="LR"`` puts the root on the left and the leaves in a column on the right, with
-horizontal labels, which suits long taxon names (``rectangular=False`` gives straight edges in
-either direction):
+``direction="TD"`` puts the root at the top and the leaves aligned at the bottom
+(``rectangular=False`` gives straight edges in either direction):
 
 .. code-block:: python
 
-   ax = plot(dnet, direction="LR")
+   ax = plot(dnet, direction="TD")
 
-.. figure:: ../images/tutorial_viz/d_cladogram_lr.png
-   :alt: pz-cladogram layout, left to right
+.. figure:: ../images/tutorial_viz/d_cladogram_td.png
+   :alt: pz-cladogram layout, top down
    :align: center
-   :width: 70%
+   :width: 100%
 
-   ``pz-cladogram`` with ``direction="LR"``.
+   ``pz-cladogram`` with ``direction="TD"``.
 
 pz-layered
 ^^^^^^^^^^

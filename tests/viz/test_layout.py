@@ -98,7 +98,7 @@ class TestDLayoutOrdering:
     def test_leaves_aligned_by_default(self) -> None:
         """All leaves share the bottom layer with align_leaves=True."""
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_cladogram_layout(net)
+        layout = compute_pz_cladogram_layout(net, direction="TD")
         ys = {round(layout.positions[leaf][1], 9) for leaf in net.leaves}
         assert len(ys) == 1
         assert min(y for _, y in layout.positions.values()) == ys.pop()
@@ -106,7 +106,7 @@ class TestDLayoutOrdering:
     def test_leaves_not_aligned(self) -> None:
         """With align_leaves=False leaves sit at their own depth."""
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_cladogram_layout(net, align_leaves=False)
+        layout = compute_pz_cladogram_layout(net, direction="TD", align_leaves=False)
         ys = {round(layout.positions[leaf][1], 9) for leaf in net.leaves}
         assert len(ys) > 1
 
@@ -138,6 +138,23 @@ class TestDLayoutOrdering:
         layout = compute_pz_cladogram_layout(net, direction="LR")
         root_x = layout.positions[net.root_node][0]
         assert root_x == min(x for x, _ in layout.positions.values())
+
+    def test_default_directions(self) -> None:
+        """pz-cladogram defaults to LR (root leftmost), pz-layered to TD (root on top)."""
+        from phylozoo.viz.dnetwork.layout.layered import compute_pz_layered_layout
+
+        net = LEVEL_1_DNETWORK_SINGLE_HYBRID
+        cladogram = compute_pz_cladogram_layout(net)
+        assert cladogram.parameters["direction"] == "LR"
+        assert cladogram.parameters["align_leaves"] is True
+        root_x = cladogram.positions[net.root_node][0]
+        assert root_x == min(x for x, _ in cladogram.positions.values())
+
+        layered = compute_pz_layered_layout(net)
+        assert layered.parameters["direction"] == "TD"
+        assert layered.parameters["align_leaves"] is False
+        root_y = layered.positions[net.root_node][1]
+        assert root_y == max(y for _, y in layered.positions.values())
 
 
 class TestSDUnrootedLayout:
@@ -244,7 +261,7 @@ class TestCladogramRectangular:
     def test_routes_are_elbows(self) -> None:
         """Backbone edges are 3-point elbows; reticulate edges end sideways into the hybrid."""
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_cladogram_layout(net, rectangular=True)
+        layout = compute_pz_cladogram_layout(net, direction="TD", rectangular=True)
         assert layout.algorithm == "pz-cladogram"
         assert layout.parameters["rectangular"] is True
         assert len(layout.edge_routes) == net.number_of_edges()
@@ -275,7 +292,7 @@ class TestCladogramRectangular:
     def test_horizontal_reticulations(self) -> None:
         """Levelled reticulate edges are single horizontal segments; layering stays valid."""
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_cladogram_layout(net, rectangular=True)
+        layout = compute_pz_cladogram_layout(net, direction="TD", rectangular=True)
         horizontal = [k for k in layout.reticulate_edges if len(layout.edge_routes[k].points) == 2]
         assert horizontal  # some reticulate parents could be lowered
         for u, v, _ in horizontal:
@@ -301,7 +318,7 @@ class TestCladogramRectangular:
         from phylozoo.viz.dnetwork.layout import compute_pz_layered_layout
 
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_layered_layout(net, rectangular=True)
+        layout = compute_pz_layered_layout(net, direction="TD", rectangular=True)
         for (u, v, _), route in layout.edge_routes.items():
             pts = route.points
             assert pts[0] == layout.positions[u] and pts[-1] == layout.positions[v]
@@ -382,7 +399,7 @@ class TestLayeredLayout:
         from phylozoo.viz.dnetwork.layout import compute_pz_layered_layout
 
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_layered_layout(net)
+        layout = compute_pz_layered_layout(net, direction="TD")
         assert layout.algorithm == "pz-layered"
         assert set(layout.positions) == set(net._graph.nodes)
         assert len(layout.edge_routes) == net.number_of_edges()
@@ -398,7 +415,7 @@ class TestLayeredLayout:
         from phylozoo.viz.dnetwork.layout import compute_pz_layered_layout
 
         net = LEVEL_2_DNETWORK_MULTIPLE_BLOBS
-        layout = compute_pz_layered_layout(net, align_leaves=True)
+        layout = compute_pz_layered_layout(net, direction="TD", align_leaves=True)
         ys = sorted({y for _, y in layout.positions.values()}, reverse=True)
         layer = {y: i for i, y in enumerate(ys)}
         for (u, v, _), route in layout.edge_routes.items():

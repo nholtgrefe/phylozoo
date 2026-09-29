@@ -88,8 +88,8 @@ def compute_pz_layered_layout(
         Layout direction: 'TD' (root at the top) or 'LR' (root on the left).
         By default 'TD'.
     align_leaves : bool, optional
-        Put all leaves on the bottom layer. By default False (leaves stay at
-        their own depth, as in ``dot``).
+        Put all leaves on the last layer (right, or bottom for 'TD'). By default
+        False (leaves stay at their own depth, as in ``dot``).
     x_scale : float, optional
         Scaling factor applied to x coordinates. By default 1.0.
     y_scale : float, optional
@@ -171,8 +171,10 @@ def compute_pz_layered_layout(
         nx.add_path(proper, [u, *bends, v])
 
     # Initial order within layers: the pz-cladogram order (a good phylogenetic
-    # order), dummy nodes interpolated along their edge.
-    start = compute_pz_cladogram_layout(network, align_leaves=align_leaves).positions
+    # order), dummy nodes interpolated along their edge. TD so that x is the within-layer order.
+    start = compute_pz_cladogram_layout(
+        network, direction="TD", align_leaves=align_leaves
+    ).positions
     x0 = {n: start[n][0] for n in graph}
     for (u, v), bends in chain.items():
         for i, d in enumerate(bends, start=1):
