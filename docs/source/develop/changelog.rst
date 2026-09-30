@@ -7,6 +7,40 @@ Version History
 0.4
 ~~~
 
+0.4.2
+^^^^^
+
+Directed networks are drawn left to right by default, reticulate edges in cladograms no
+longer run along tree edges, and edge-attribute getters reject edges that do not exist.
+
+Changed
+"""""""
+
+* The ``pz-cladogram`` layout (the default for directed networks) defaults to
+  ``direction='LR'`` (root on the left, leaves in a column on the right with horizontal
+  labels) instead of ``'TD'``. Pass ``direction='TD'`` for the previous top-down drawing.
+  ``pz-layered`` stays top-down by default.
+* ``get_edge_attribute`` (and so ``get_branch_length``, ``get_bootstrap`` and ``get_gamma``)
+  on :class:`~phylozoo.core.network.dnetwork.base.DirectedPhyNetwork` and
+  :class:`~phylozoo.core.network.sdnetwork.base.MixedPhyNetwork` raises
+  :class:`~phylozoo.utils.exceptions.PhyloZooValueError` for an edge that does not exist,
+  as documented, instead of returning ``None``. A ``key`` that does not match the single
+  edge between two nodes is no longer ignored. A missing attribute on an existing edge still
+  returns ``None``.
+
+Fixed
+"""""
+
+* :func:`~phylozoo.core.network.dnetwork.transformations.binary_resolution` no longer invents
+  gamma values: a hybrid node without gammas is resolved without them, where missing gammas
+  used to be read as ``0.0``. When gammas are present, the caterpillar gammas now multiply
+  along each path to the original gamma of that parent edge, so displayed-tree probabilities
+  are preserved (e.g. 0.1/0.2/0.3/0.4 used to come out as 0/0.24/0.36/0.4).
+* In rectangular ``pz-cladogram`` drawings, a node whose only backbone child is not the
+  hybrid it also points to (and that cannot be moved onto the hybrid's layer) is placed half a
+  leaf gap beyond that hybrid. Its reticulate edge then enters the hybrid from the other side
+  instead of running right alongside a tree edge and past other nodes.
+
 0.4.1
 ^^^^^
 
@@ -21,10 +55,6 @@ Changed
   ``#H1:0.5::0.6``) instead of ``[&gamma=...]`` comments, which no other network tool reads
   and which PhyloZoo itself could not read back on a hybrid marker. Files written by
   earlier versions with gamma or bootstrap comments after a hybrid marker are not read.
-* The ``pz-cladogram`` layout (the default for directed networks) defaults to
-  ``direction='LR'`` (root on the left, leaves in a column on the right with horizontal
-  labels) instead of ``'TD'``. Pass ``direction='TD'`` for the previous top-down drawing.
-  ``pz-layered`` stays top-down by default.
 
 Fixed
 """""
