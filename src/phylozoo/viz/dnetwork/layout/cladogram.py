@@ -72,7 +72,12 @@ def compute_pz_cladogram_layout(
        compared and the best kept.
     4. Places leaves left to right, internal nodes above the mean of their
        children, and maps layers to the vertical (``'TD'``) or horizontal
-       (``'LR'``) axis.
+       (``'LR'``) axis. In ``rectangular`` drawings, a node with a single
+       backbone child whose reticulate edge could not be made horizontal is
+       placed half a ``leaf_gap`` beyond its hybrid instead (on the side away
+       from that child), so the reticulate edge reaches the hybrid from the
+       opposite side of its other parent rather than running alongside the
+       backbone edge.
 
     Parameters
     ----------
@@ -209,7 +214,10 @@ def compute_pz_cladogram_layout(
         if best_score is None or score < best_score:
             best_score = score
             best_kids = {n: list(cs) for n, cs in kids.items()}
-    x = _x_coordinates(root, best_kids, leaf_gap)
+    # Final placement only: the ordering search scores straight edges, where
+    # moving these nodes would not reflect the rectangular routes they fix.
+    pushed = _pushed_parents(best_kids, reticulate, depth) if rectangular else {}
+    x = _x_coordinates(root, best_kids, leaf_gap, pushed)
 
     # --- Final coordinates ---
     max_depth = max(depth.values())
@@ -309,8 +317,32 @@ def _preorder(root: Any, kids: Children) -> list[Any]:
     return order
 
 
-def _x_coordinates(root: Any, kids: Children, leaf_gap: float) -> dict[Any, float]:
-    """Leaves left to right in backbone order; internal nodes above the mean of their children."""
+def _pushed_parents(
+    kids: Children, reticulate: list[tuple[Any, Any]], depth: dict[Any, int]
+) -> dict[Any, list[Any]]:
+    """
+    Nodes with one backbone child and non-horizontal reticulate edges, mapped to their hybrids.
+
+    Placed above their only child, such a node's reticulate edge would run right
+    alongside the backbone edge; :func:`_x_coordinates` moves it past the hybrid.
+    """
+    pushed: dict[Any, list[Any]] = {}
+    for p, h in reticulate:
+        if len(kids[p]) == 1 and depth[p] != depth[h]:
+            pushed.setdefault(p, []).append(h)
+    return pushed
+
+
+def _x_coordinates(
+    root: Any, kids: Children, leaf_gap: float, pushed: dict[Any, list[Any]] | None = None
+) -> dict[Any, float]:
+    """
+    Leaves left to right in backbone order; internal nodes above the mean of their children.
+
+    A node in ``pushed`` (see :func:`_pushed_parents`) is instead placed half a
+    ``leaf_gap`` beyond the mean of its hybrids, on the side away from its only
+    child. Its hybrids are DAG descendants, so the dependencies are acyclic.
+    """
     order = _preorder(root, kids)
     x: dict[Any, float] = {}
     next_x = 0.0
@@ -318,9 +350,29 @@ def _x_coordinates(root: Any, kids: Children, leaf_gap: float) -> dict[Any, floa
         if not kids[n]:
             x[n] = next_x
             next_x += leaf_gap
-    for n in reversed(order):
-        if kids[n]:
-            x[n] = sum(x[c] for c in kids[n]) / len(kids[n])
+    if not pushed:
+        for n in reversed(order):
+            if kids[n]:
+                x[n] = sum(x[c] for c in kids[n]) / len(kids[n])
+        return x
+    for start in reversed(order):
+        stack = [start]
+        while stack:
+            n = stack[-1]
+            if n in x:
+                stack.pop()
+                continue
+            missing = [d for d in (*kids[n], *pushed.get(n, ())) if d not in x]
+            if missing:
+                stack.extend(missing)
+                continue
+            stack.pop()
+            if n in pushed:
+                target = sum(x[h] for h in pushed[n]) / len(pushed[n])
+                side = 1.0 if target >= x[kids[n][0]] else -1.0
+                x[n] = target + 0.5 * leaf_gap * side
+            else:
+                x[n] = sum(x[c] for c in kids[n]) / len(kids[n])
     return x
 
 

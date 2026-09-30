@@ -286,8 +286,13 @@ class TestCladogramRectangular:
             rect.positions
             == compute_pz_cladogram_layout(net, horizontal_reticulations=True).positions
         )
+        # Without levelling the layers match the straight drawing (x is the layer axis in LR);
+        # the across axis may differ, as rectangular drawings move some reticulate parents.
         plain = compute_pz_cladogram_layout(net, rectangular=True, horizontal_reticulations=False)
-        assert plain.positions == compute_pz_cladogram_layout(net, rectangular=False).positions
+        straight = compute_pz_cladogram_layout(net, rectangular=False)
+        assert {n: p[0] for n, p in plain.positions.items()} == {
+            n: p[0] for n, p in straight.positions.items()
+        }
 
     def test_horizontal_reticulations(self) -> None:
         """Levelled reticulate edges are single horizontal segments; layering stays valid."""
@@ -301,6 +306,49 @@ class TestCladogramRectangular:
             if (u, v, key) in horizontal:
                 continue
             assert layout.positions[u][1] > layout.positions[v][1]  # every other edge points down
+
+    @staticmethod
+    def _pushed_parents(layout: DNetLayout) -> list[tuple]:
+        """(parent, only backbone child, hybrid) of reticulate edges not made horizontal."""
+        kids: dict = {}
+        for u, v, _ in layout.backbone_edges:
+            kids.setdefault(u, []).append(v)
+        # TD: x is the across axis, y the (negated) depth
+        return [
+            (p, kids[p][0], h)
+            for p, h, _ in layout.reticulate_edges
+            if len(kids.get(p, [])) == 1 and layout.positions[p][1] != layout.positions[h][1]
+        ]
+
+    def test_single_child_reticulate_parent_moves_past_hybrid(self) -> None:
+        """A reticulate parent with one backbone child sits beyond its hybrid, not on its child."""
+        from phylozoo.viz._layout_utils import count_crossings
+        from tests.fixtures.directed_networks import LEVEL_2_DNETWORK_TRIANGLE_HYBRID as net
+
+        layout = compute_pz_cladogram_layout(net, direction="TD")
+        pushed = self._pushed_parents(layout)
+        assert pushed
+        for p, c, h in pushed:
+            px, cx, hx = (layout.positions[n][0] for n in (p, c, h))
+            assert px != cx and px != hx
+            assert (px - hx) * (hx - cx) >= 0  # never on the child's side of the hybrid
+        segments = [
+            (*a, *b)
+            for route in layout.edge_routes.values()
+            for a, b in zip(route.points, route.points[1:])
+            if a != b
+        ]
+        assert count_crossings(np.array(segments, dtype=float)) == 0
+
+    def test_straight_edges_keep_parent_above_child(self) -> None:
+        """Without rectangular routes the reticulate parent stays above its only child."""
+        from tests.fixtures.directed_networks import LEVEL_2_DNETWORK_TRIANGLE_HYBRID as net
+
+        layout = compute_pz_cladogram_layout(net, direction="TD", rectangular=False)
+        assert all(
+            layout.positions[p][0] == layout.positions[c][0]
+            for p, c, _ in self._pushed_parents(layout)
+        )
 
     def test_plot_rectangular(self) -> None:
         """plot() accepts the option in both directions and for pz-layered."""
