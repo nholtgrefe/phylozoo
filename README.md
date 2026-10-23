@@ -78,4 +78,4 @@ For detailed documentation, installation instructions, tutorials, and API refere
 
 If you use PhyloZoo in your research, please cite:
 
-> Niels Holtgrefe. PhyloZoo: a unified framework for phylogenetic network analysis in Python. bioRxiv:[10.64898/2026.06.09.731120](https://doi.org/10.64898/2026.06.09.731120), 2026.
+> Niels Holtgrefe. PhyloZoo: a unified framework for phylogenetic network analysis in Python. *Bioinformatics*, 42(10):btag748, 2026. doi:[10.1093/bioinformatics/btag748](https://doi.org/10.1093/bioinformatics/btag748)

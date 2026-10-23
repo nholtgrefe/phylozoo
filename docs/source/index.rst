@@ -55,9 +55,10 @@ Citing PhyloZoo
 
 If you use *PhyloZoo* in your research, please cite the package as follows:
 
-   Niels Holtgrefe. PhyloZoo: a unified framework for phylogenetic network analysis in Python. 
-   bioRxiv:10.64898/2026.06.09.731120, 2026.
-    
+   Niels Holtgrefe. PhyloZoo: a unified framework for phylogenetic network analysis in Python.
+   *Bioinformatics*, 42(10):btag748, 2026.
+   doi:`10.1093/bioinformatics/btag748 <https://doi.org/10.1093/bioinformatics/btag748>`_
+
 If applicable, please also make sure to track down any relevant references for the algorithms you are using.
 
 

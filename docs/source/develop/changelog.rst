@@ -12,10 +12,15 @@ Version History
 
 Directed networks are drawn left to right by default, reticulate edges in cladograms no
 longer run along tree edges, and edge-attribute getters reject edges that do not exist.
+The PhyloZoo paper is now published in *Bioinformatics*.
 
 Changed
 """""""
 
+* The citation in the README and documentation now refers to the published paper
+  (Holtgrefe, *Bioinformatics* 42(10):btag748, 2026,
+  `doi:10.1093/bioinformatics/btag748 <https://doi.org/10.1093/bioinformatics/btag748>`_)
+  instead of the bioRxiv preprint.
 * The ``pz-cladogram`` layout (the default for directed networks) defaults to
   ``direction='LR'`` (root on the left, leaves in a column on the right with horizontal
   labels) instead of ``'TD'``. Pass ``direction='TD'`` for the previous top-down drawing.
