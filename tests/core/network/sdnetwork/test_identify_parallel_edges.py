@@ -423,6 +423,19 @@ class TestIdentifyParallelEdgesComplex:
         assert edge_data_2.get("gamma") == 0.4
 
 
+    def test_two_parallel_pairs_joined_by_edge(self) -> None:
+        """Two parallel pairs whose tails are adjacent collapse to a tree (regression)."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[("u", "r1"), ("u", "r1"), ("w", "r2"), ("w", "r2")],
+            undirected_edges=[("u", "w"), ("r1", "x"), ("r2", "c"), ("c", "y"), ("c", "z")],
+            nodes=[(n, {"label": n}) for n in "xyz"],
+        )
+        result = identify_parallel_edges(net)
+        assert result._graph._directed.number_of_edges() == 0
+        edges = {frozenset(e[:2]) for e in result._graph._undirected.edges()}
+        assert edges == {frozenset(("x", "c")), frozenset(("c", "y")), frozenset(("c", "z"))}
+
+
 class TestBranchLengthWeightedAverage:
     """Test branch_length weighted average when identifying parallel edges."""
 

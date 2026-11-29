@@ -274,8 +274,13 @@ def _suppress_deg2_nodes(
             if node not in present_nodes:
                 continue
 
-            # Verify degree is still 2
-            if graph.degree(node) != 2:
+            # Re-check degrees: earlier suppressions in this round may have changed them
+            # (e.g. turned the node into one with two outgoing directed edges).
+            if (
+                graph.degree(node) != 2
+                or graph.outdegree(node) == 2
+                or graph.indegree(node) == 2
+            ):
                 continue
 
             # Collect incident edges

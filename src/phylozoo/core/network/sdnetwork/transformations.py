@@ -139,6 +139,15 @@ def _identify_parallel_edges_inplace(
             edges_data = [edges_dict[key] for key in sorted(edges_dict.keys())]
             merged_attrs = _merge_attrs_for_parallel_identification_mixed(edges_data)
             mm_identify_parallel_edge(graph, u, v, merged_attrs=merged_attrs)
+            if graph.indegree(v) == 1:
+                # v is no longer a reticulation, so the kept edge u->v must become
+                # undirected (and lose its gamma). Leaving it directed lets later
+                # degree-2 suppressions propagate a spurious direction.
+                (key,) = graph._directed[u][v].keys()
+                attrs = dict(graph._directed[u][v][key])
+                attrs.pop("gamma", None)
+                graph.remove_directed_edge(u, v, key=key)
+                graph.add_undirected_edge(u, v, **attrs)
             changes_made = True
 
         # Step 2: Find and identify all parallel undirected edges
