@@ -7,6 +7,21 @@ Version History
 0.4
 ~~~
 
+0.4.3
+^^^^^
+
+Bug fix for identifying parallel edges in semi-directed networks.
+
+Fixed
+"""""
+
+* :func:`~phylozoo.core.network.sdnetwork.transformations.identify_parallel_edges` no longer
+  raises ``PhyloZooValueError`` ("multiple outgoing directed edges") on networks with two
+  pairs of parallel directed edges whose tails are joined by an edge. After merging parallel
+  edges into a node that is then no longer a reticulation, the kept edge becomes undirected
+  (and loses its gamma), and degree-2 suppression re-checks a node's in- and out-degree
+  before suppressing it.
+
 0.4.2
 ^^^^^
 
