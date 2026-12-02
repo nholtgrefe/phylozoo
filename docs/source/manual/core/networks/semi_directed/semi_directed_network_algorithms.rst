@@ -58,11 +58,12 @@ semi-directed networks do not have a fixed root, but can be rooted at various lo
 **Omnians**
 
 The :func:`~phylozoo.core.network.sdnetwork.features.omnians` function finds omnian nodes,
-which are nodes with every child being a hybrid node. This function is not yet implemented.
+which are nodes with at least one outgoing directed edge and at most one incident
+undirected edge :cite:`Holtgrefe2025c`.
 
 .. code-block:: python
 
-   # Find omnians (nodes that are ancestors of all leaves)
+   # Find omnians
    omnians_set = features.omnians(network)
 
 **Cut Edges and Vertices**

@@ -65,7 +65,7 @@ which are nodes with every child being a hybrid node :cite:`Jetten2016`.
 
 .. code-block:: python
 
-   # Find omnians (nodes that are ancestors of all leaves)
+   # Find omnians
    omnians_set = features.omnians(network)
 
 **Cut Edges and Vertices**
