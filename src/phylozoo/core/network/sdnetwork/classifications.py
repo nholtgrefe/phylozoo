@@ -556,8 +556,8 @@ def is_strongly_treechild(network: "SemiDirectedPhyNetwork") -> bool:
     """
     Check if the network is strongly tree-child.
 
-    A semi-directed network is strongly tree-child if every rooting (on an edge)
-    yields a directed network that is tree-child.
+    A semi-directed network is strongly tree-child if every rooting yields a directed
+    network that is tree-child.
 
     Parameters
     ----------
@@ -567,7 +567,7 @@ def is_strongly_treechild(network: "SemiDirectedPhyNetwork") -> bool:
     Returns
     -------
     bool
-        True if every edge rooting is tree-child, False otherwise.
+        True if every rooting is tree-child, False otherwise.
 
     Raises
     ------
@@ -576,7 +576,13 @@ def is_strongly_treechild(network: "SemiDirectedPhyNetwork") -> bool:
 
     Notes
     -----
-    Only rootings on edges are considered; node rootings are ignored.
+    A semi-directed network is strongly tree-child if and only if it has no omnians
+    :cite:`Holtgrefe2025c`. In a binary semi-directed network, an omnian is either a hybrid
+    node whose child is a hybrid node (a stack), or a node with directed edges into two
+    hybrid nodes (a pair of siblings). The network is therefore strongly tree-child if and
+    only if it is stack-free and sibling-free, which is how this function checks it, without
+    constructing any rooting.
+
     For empty or single-node networks, returns True (vacuously).
 
     Examples
@@ -591,10 +597,16 @@ def is_strongly_treechild(network: "SemiDirectedPhyNetwork") -> bool:
     ... )
     >>> is_strongly_treechild(net)
     True
-    """
-    from .derivations import to_d_network
-    from ...network.dnetwork.classifications import is_treechild
 
+    >>> # Node 5 is a parent of hybrids 4 and 7, so some rooting is not tree-child
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(5, 4), (6, 4), (5, 7), (8, 7)],
+    ...     undirected_edges=[(5, 6), (6, 8), (4, 1), (7, 2), (8, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})],
+    ... )
+    >>> is_strongly_treechild(net)
+    False
+    """
     if network.number_of_nodes() <= 1:
         return True
     if not is_binary(network):
@@ -606,15 +618,7 @@ def is_strongly_treechild(network: "SemiDirectedPhyNetwork") -> bool:
             "is_strongly_treechild is not implemented for networks with parallel edges."
         )
 
-    edge_locs = _edge_root_locations(network)
-    if not edge_locs:
-        return True  # vacuously: no edge rootings to check
-
-    for loc in edge_locs:
-        d_net = to_d_network(network, root_location=loc)
-        if not is_treechild(d_net):
-            return False
-    return True
+    return is_stackfree(network) and is_siblingfree(network)
 
 
 @lru_cache(maxsize=128)

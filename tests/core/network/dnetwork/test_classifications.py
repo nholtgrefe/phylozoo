@@ -604,10 +604,7 @@ class TestIsSiblingfree:
     def test_stacked_hybrids_can_be_siblingfree(self) -> None:
         """A hybrid with a hybrid child is a stack, not a pair of siblings."""
         net = DirectedPhyNetwork(
-            edges=[
-                (9, 5), (9, 6), (5, 4), (6, 4), (4, 7), (5, 8), (8, 7),
-                (7, 1), (8, 2), (6, 3),
-            ],
+            edges=[(9, 5), (9, 6), (5, 4), (6, 4), (4, 7), (5, 8), (8, 7), (7, 1), (8, 2), (6, 3)],
             nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
         )
         assert not is_stackfree(net)
@@ -650,8 +647,7 @@ class TestIsSiblingfree:
                 continue
             hybrids = net.hybrid_nodes
             expected = not any(
-                sum(child in hybrids for child in net.children(v)) >= 2
-                for v in net.internal_nodes
+                sum(child in hybrids for child in net.children(v)) >= 2 for v in net.internal_nodes
             )
             result = is_siblingfree(net)
             assert result == expected

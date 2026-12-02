@@ -748,6 +748,55 @@ class TestIsStronglyTreechild:
             is_strongly_treechild(sdn.LEVEL_1_SDNETWORK_PARALLEL_EDGES)
 
 
+class TestIsStronglyTreechildMatchesRootings:
+    """is_strongly_treechild agrees with checking rootings directly."""
+
+    @staticmethod
+    def _binary_fixtures_without_parallel_edges() -> list[SemiDirectedPhyNetwork]:
+        from tests.fixtures import sd_networks as sdn
+
+        return [
+            net
+            for net in vars(sdn).values()
+            if isinstance(net, SemiDirectedPhyNetwork)
+            and net.number_of_nodes() >= 3
+            and is_binary(net)
+            and not has_parallel_edges(net)
+        ]
+
+    @staticmethod
+    def _all_rootings_treechild(net: SemiDirectedPhyNetwork, locations: list) -> bool:
+        from phylozoo.core.network.dnetwork.classifications import is_treechild
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+
+        return all(is_treechild(to_d_network(net, root_location=loc)) for loc in locations)
+
+    def test_matches_every_edge_rooting_on_fixtures(self) -> None:
+        """is_strongly_treechild is True iff every rooting on an edge is tree-child."""
+        from phylozoo.core.network.sdnetwork.features import root_locations
+
+        outcomes = set()
+        for net in self._binary_fixtures_without_parallel_edges():
+            _, edge_locs, _ = root_locations(net)
+            assert edge_locs, "a semi-directed network with >= 3 nodes has an edge rooting"
+            result = is_strongly_treechild(net)
+            assert result == self._all_rootings_treechild(net, edge_locs)
+            outcomes.add(result)
+        assert outcomes == {True, False}
+
+    def test_matches_every_rooting_on_fixtures(self) -> None:
+        """is_strongly_treechild is True iff every rooting (edge or vertex) is tree-child."""
+        from phylozoo.core.network.sdnetwork.features import root_locations
+
+        outcomes = set()
+        for net in self._binary_fixtures_without_parallel_edges():
+            node_locs, edge_locs, _ = root_locations(net)
+            result = is_strongly_treechild(net)
+            assert result == self._all_rootings_treechild(net, [*node_locs, *edge_locs])
+            outcomes.add(result)
+        assert outcomes == {True, False}
+
+
 class TestIsWeaklyTreechild:
     """Test cases for is_weakly_treechild function."""
 

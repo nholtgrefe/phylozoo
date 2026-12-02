@@ -422,7 +422,6 @@ class TestIdentifyParallelEdgesComplex:
         assert edge_data_1.get("gamma") == 0.6
         assert edge_data_2.get("gamma") == 0.4
 
-
     def test_two_parallel_pairs_joined_by_edge(self) -> None:
         """Two parallel pairs whose tails are adjacent collapse to a tree (regression)."""
         net = SemiDirectedPhyNetwork(
