@@ -9,7 +9,7 @@ import warnings
 
 
 from phylozoo.core.network.dnetwork import DirectedPhyNetwork
-from phylozoo.core.network.dnetwork.features import cut_edges, cut_vertices, omnians
+from phylozoo.core.network.dnetwork.features import cut_edges, cut_vertices, omnians, shortcuts
 
 
 class TestCutEdges:
@@ -426,3 +426,84 @@ class TestOmnians:
 
         # Verify same object returned
         assert result1 is result2
+
+
+class TestShortcuts:
+    """Test cases for shortcuts function."""
+
+    @staticmethod
+    def _shortcuts_by_definition(net: DirectedPhyNetwork) -> set:
+        """Hybrid edges (u, v) with a u-v path after removing the edge."""
+        import networkx as nx
+
+        graph = net._graph._graph.copy()
+        result = set()
+        for u, v, key in net.hybrid_edges:
+            data = dict(graph.edges[u, v, key])
+            graph.remove_edge(u, v, key)
+            if nx.has_path(graph, u, v):
+                result.add((u, v, key))
+            graph.add_edge(u, v, key=key, **data)
+        return result
+
+    def test_single_shortcut(self) -> None:
+        """Edge (5, 4) is a shortcut because of the path 5 -> 9 -> 4."""
+        net = DirectedPhyNetwork(
+            edges=[(10, 5), (10, 6), (5, 4), (5, 9), (6, 4), (9, 4), (4, 1), (6, 2), (9, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert shortcuts(net) == {(5, 4, 0)}
+
+    def test_no_shortcuts(self) -> None:
+        """A tree-child network with a single hybrid has no shortcuts."""
+        net = DirectedPhyNetwork(
+            edges=[(7, 5), (7, 6), (5, 4), (6, 4), (4, 1), (5, 2), (6, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert shortcuts(net) == set()
+
+    def test_trees_have_no_shortcuts(self) -> None:
+        """Trees (and empty or single-node networks) have no shortcuts."""
+        from tests.fixtures import directed_networks as dn
+
+        assert shortcuts(dn.DTREE_EMPTY) == set()
+        assert shortcuts(dn.DTREE_SINGLE_NODE) == set()
+        assert shortcuts(dn.DTREE_SMALL_BINARY) == set()
+
+    def test_parallel_edges_are_shortcuts(self) -> None:
+        """Each edge of a pair of parallel edges is a shortcut."""
+        from tests.fixtures import directed_networks as dn
+
+        assert shortcuts(dn.LEVEL_1_DNETWORK_PARALLEL_EDGES) == {(10, 5, 0), (10, 5, 1)}
+
+    def test_two_shortcuts(self) -> None:
+        """A network can have several shortcuts."""
+        from tests.fixtures import directed_networks as dn
+
+        assert shortcuts(dn.LEVEL_2_DNETWORK_TRIANGLE_HYBRID) == {(5, 4, 0), (7, 6, 0)}
+
+    def test_matches_definition_on_fixtures(self) -> None:
+        """On all directed fixtures, shortcuts matches the definition."""
+        from tests.fixtures import directed_networks as dn
+
+        with_shortcuts = 0
+        for net in vars(dn).values():
+            if not isinstance(net, DirectedPhyNetwork):
+                continue
+            result = shortcuts(net)
+            assert result == self._shortcuts_by_definition(net)
+            with_shortcuts += bool(result)
+        assert with_shortcuts > 0
+
+    def test_caching(self) -> None:
+        """Test that shortcuts results are cached."""
+        net = DirectedPhyNetwork(
+            edges=[(7, 5), (7, 6), (5, 4), (6, 4), (4, 1), (5, 2), (6, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        shortcuts.cache_clear()
+        shortcuts(net)
+        shortcuts(net)
+        info = shortcuts.cache_info()
+        assert info.hits == 1
+        assert info.misses == 1

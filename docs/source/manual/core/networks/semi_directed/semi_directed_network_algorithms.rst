@@ -216,6 +216,30 @@ properties that make them easier to analyze.
    # Check if network is galled
    is_galled = classifications.is_galled(network)
 
+**Normal Networks**
+
+The :func:`~phylozoo.core.network.sdnetwork.classifications.is_weakly_normal` function checks if
+the network is weakly normal, meaning at least one rooting on an edge yields a normal directed
+network. It is currently only implemented for binary networks without parallel edges.
+
+.. code-block:: python
+
+   # Check if network is weakly normal
+   is_weakly_normal = classifications.is_weakly_normal(network)
+
+**Outer-Labeled Planar Networks**
+
+The :func:`~phylozoo.core.network.sdnetwork.classifications.is_olp` function checks if the network is
+outer-labeled planar (OLP): its underlying undirected graph has a planar embedding
+with all leaves on the outer face :cite:`Holtgrefe2025b`. The check adds a vertex adjacent to these
+vertices and tests the result for planarity, which takes linear time; the result is planar
+exactly when the network is OLP (Section 5 of :cite:`Georgakopoulos2024`).
+
+.. code-block:: python
+
+   # Check if network is outer-labeled planar
+   is_olp = classifications.is_olp(network)
+
 Transformations
 ------------------------
 

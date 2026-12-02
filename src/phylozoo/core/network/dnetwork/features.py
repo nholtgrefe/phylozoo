@@ -474,3 +474,72 @@ def omnians(network: DirectedPhyNetwork) -> set[T]:
             omnian_set.add(node)
 
     return omnian_set
+
+
+@lru_cache(maxsize=128)
+def shortcuts(network: DirectedPhyNetwork) -> set[tuple[T, T, int]]:
+    """
+    Find all shortcuts in a directed phylogenetic network.
+
+    A shortcut is a hybrid edge (u, v) such that the network contains a directed path from
+    u to v that does not use (u, v).
+
+    Parameters
+    ----------
+    network : DirectedPhyNetwork[T]
+        The directed phylogenetic network.
+
+    Returns
+    -------
+    set[tuple[T, T, int]]
+        Set of (source, target, key) tuples of the hybrid edges that are shortcuts.
+
+    Examples
+    --------
+    >>> # Edge (5, 4) is a shortcut because of the path 5 -> 9 -> 4
+    >>> net = DirectedPhyNetwork(
+    ...     edges=[
+    ...         (10, 5), (10, 6),  # Root to tree nodes
+    ...         (5, 4), (5, 9), (6, 4), (9, 4),  # Hybrid 4 with parents 5, 6 and 9
+    ...         (4, 1), (6, 2), (9, 3)  # Leaves
+    ...     ],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> shortcuts(net)
+    {(5, 4, 0)}
+
+    >>> # Network without shortcuts
+    >>> net2 = DirectedPhyNetwork(
+    ...     edges=[(7, 5), (7, 6), (5, 4), (6, 4), (4, 1), (5, 2), (6, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> shortcuts(net2)
+    set()
+
+    Notes
+    -----
+    A hybrid edge (u, v) is a shortcut if and only if another edge into v starts at u or at
+    a descendant of u: a path from u to v that avoids (u, v) enters v through another
+    edge, and a path from u to that edge's source cannot use (u, v) because the network is
+    acyclic. Each edge of a pair of parallel edges is therefore a shortcut. Descendants are
+    computed once per parent of a hybrid node, so the running time is
+    O(p * (V + E)) for p distinct parents of hybrid nodes. Results are cached using LRU
+    cache with maxsize=128.
+    """
+    nx_graph = network._graph._graph
+    descendants: dict[T, set[T]] = {}
+    shortcut_set: set[tuple[T, T, int]] = set()
+
+    for hybrid in network.hybrid_nodes:
+        in_edges = list(network._graph.incident_parent_edges(hybrid, keys=True))
+        for u, _, key in in_edges:
+            if u not in descendants:
+                descendants[u] = nx.descendants(nx_graph, u) | {u}
+            reachable = descendants[u]
+            if any(
+                (parent, other_key) != (u, key) and parent in reachable
+                for parent, _, other_key in in_edges
+            ):
+                shortcut_set.add((u, hybrid, key))
+
+    return shortcut_set

@@ -68,6 +68,17 @@ which are nodes with every child being a hybrid node :cite:`Jetten2016`.
    # Find omnians
    omnians_set = features.omnians(network)
 
+**Shortcuts**
+
+The :func:`~phylozoo.core.network.dnetwork.features.shortcuts` function finds the hybrid edges
+that are shortcuts: hybrid edges (u, v) such that the network has another directed path from u
+to v. Each edge of a pair of parallel edges is a shortcut.
+
+.. code-block:: python
+
+   # Find shortcuts as (u, v, key) tuples
+   shortcut_edges = features.shortcuts(network)
+
 **Cut Edges and Vertices**
 
 The :func:`~phylozoo.core.network.dnetwork.features.cut_edges` and :func:`~phylozoo.core.network.dnetwork.features.cut_vertices`
@@ -229,8 +240,8 @@ properties that make them easier to analyze.
 **Normal Networks**
 
 The :func:`~phylozoo.core.network.dnetwork.classifications.is_normal` function checks if the network
-is normal, meaning it is tree-child without shortcuts. Normal networks have additional
-structural constraints.
+is normal, meaning it is tree-child and has no shortcuts (see
+:func:`~phylozoo.core.network.dnetwork.features.shortcuts`).
 
 .. code-block:: python
 
@@ -246,6 +257,20 @@ root-to-leaf distances are equal, using the branch lengths of the edges.
 
    # Check if network is ultrametric
    is_ultrametric = classifications.is_ultrametric(network)
+
+**Outer-Labeled Planar Networks**
+
+The :func:`~phylozoo.core.network.dnetwork.classifications.is_olp` function checks if the network is
+outer-labeled planar (OLP): its underlying undirected graph has a planar embedding
+with the root and all leaves on the outer face. Moulton and Wu call such networks
+terminal planar :cite:`Moulton2023`. The check adds a vertex adjacent to these
+vertices and tests the result for planarity, which takes linear time; the result is planar
+exactly when the network is OLP (Section 5 of :cite:`Georgakopoulos2024`).
+
+.. code-block:: python
+
+   # Check if network is outer-labeled planar
+   is_olp = classifications.is_olp(network)
 
 Transformations
 ------------------------

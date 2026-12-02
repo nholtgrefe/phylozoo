@@ -18,12 +18,14 @@ from phylozoo.core.network.sdnetwork.classifications import (
     has_parallel_edges,
     is_binary,
     is_galled,
+    is_olp,
     is_siblingfree,
     is_simple,
     is_stackfree,
     is_strongly_treebased,
     is_strongly_treechild,
     is_tree,
+    is_weakly_normal,
     is_weakly_treebased,
     is_weakly_treechild,
     level,
@@ -995,3 +997,150 @@ class TestIsWeaklyTreebased:
                 continue
             if is_strongly_treebased(net):
                 assert is_weakly_treebased(net)
+
+
+class TestIsWeaklyNormal:
+    """Test cases for is_weakly_normal."""
+
+    def test_empty_and_single_node(self) -> None:
+        """Empty and single-node networks are vacuously weakly normal."""
+        from tests.fixtures import sd_networks as sdn
+
+        assert is_weakly_normal(sdn.SDTREE_EMPTY) is True
+        assert is_weakly_normal(sdn.SDTREE_SINGLE_NODE) is True
+
+    def test_tree(self) -> None:
+        """Trees are weakly normal."""
+        net = SemiDirectedPhyNetwork(
+            undirected_edges=[(3, 1), (3, 2), (3, 4)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (4, {"label": "C"})],
+        )
+        assert is_weakly_normal(net) is True
+
+    def test_level_1_is_weakly_normal(self) -> None:
+        """A level-1 network has a normal rooting on an edge."""
+        from tests.fixtures import sd_networks as sdn
+
+        assert is_weakly_normal(sdn.LEVEL_1_SDNETWORK_SINGLE_HYBRID_BINARY) is True
+
+    def test_parent_of_two_hybrids_is_not_weakly_normal(self) -> None:
+        """A network with a parent of two hybrids has no tree-child rooting on an edge."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(5, 4), (6, 4), (5, 7), (8, 7)],
+            undirected_edges=[(5, 6), (6, 8), (4, 1), (7, 2), (8, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert is_weakly_normal(net) is False
+
+    def test_raises_non_binary(self) -> None:
+        """Raises PhyloZooNotImplementedError for non-binary networks."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+
+        net = SemiDirectedPhyNetwork(
+            undirected_edges=[(3, 1), (3, 2), (3, 4), (3, 5)],
+            nodes=[
+                (1, {"label": "A"}),
+                (2, {"label": "B"}),
+                (4, {"label": "C"}),
+                (5, {"label": "D"}),
+            ],
+        )
+        with pytest.raises(PhyloZooNotImplementedError, match="non-binary"):
+            is_weakly_normal(net)
+
+    def test_raises_parallel_edges(self) -> None:
+        """Raises PhyloZooNotImplementedError for networks with parallel edges."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+        from tests.fixtures import sd_networks as sdn
+
+        with pytest.raises(PhyloZooNotImplementedError, match="parallel"):
+            is_weakly_normal(sdn.LEVEL_1_SDNETWORK_PARALLEL_EDGES)
+
+    def test_matches_edge_rootings_on_fixtures(self) -> None:
+        """
+        On binary fixtures without parallel edges, is_weakly_normal is True iff some
+        rooting on an edge is normal.
+        """
+        from phylozoo.core.network.dnetwork.classifications import is_normal
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+        from phylozoo.core.network.sdnetwork.features import root_locations
+        from tests.fixtures import sd_networks as sdn
+
+        outcomes = set()
+        for net in vars(sdn).values():
+            if not isinstance(net, SemiDirectedPhyNetwork) or net.number_of_nodes() < 3:
+                continue
+            if not is_binary(net) or has_parallel_edges(net):
+                continue
+            _, edge_locs, _ = root_locations(net)
+            result = is_weakly_normal(net)
+            assert result == any(
+                is_normal(to_d_network(net, root_location=loc)) for loc in edge_locs
+            )
+            outcomes.add(result)
+        assert outcomes == {True, False}
+
+
+class TestIsOlp:
+    """Test cases for is_olp() on semi-directed networks."""
+
+    LEAVES = [(1, {"label": "A"}), (2, {"label": "B"}), (6, {"label": "C"}),
+              (8, {"label": "D"}), (12, {"label": "E"})]  # fmt: skip
+
+    def test_trees_and_small_networks(self) -> None:
+        """Empty, single-node and tree networks are OLP."""
+        from tests.fixtures import sd_networks as sdn
+
+        assert is_olp(sdn.SDTREE_EMPTY)
+        assert is_olp(sdn.SDTREE_SINGLE_NODE)
+        assert is_olp(sdn.SDTREE_SMALL_BINARY)
+
+    def test_level_1_network(self) -> None:
+        """Level-1 networks are OLP."""
+        from tests.fixtures import sd_networks as sdn
+
+        assert is_olp(sdn.LEVEL_1_SDNETWORK_SINGLE_HYBRID_BINARY)
+
+    def test_not_olp(self) -> None:
+        """A blob that is a subdivided K_{2,3} with a leaf on each of its three paths."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(4, 5), (9, 11), (7, 5), (10, 11)],
+            undirected_edges=[
+                (3, 1), (3, 9), (3, 4), (4, 2), (9, 7), (7, 8), (5, 10), (10, 6), (11, 12),
+            ],
+            nodes=self.LEAVES,
+        )  # fmt: skip
+        assert not is_olp(net)
+
+    def test_olp_level_2(self) -> None:
+        """A level-2 network whose leaves all lie on one face."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(10, 11), (3, 5), (9, 11), (4, 5)],
+            undirected_edges=[
+                (10, 7), (10, 3), (3, 9), (7, 4), (7, 8), (9, 2), (4, 1), (5, 6), (11, 12),
+            ],
+            nodes=self.LEAVES,
+        )  # fmt: skip
+        assert is_olp(net)
+
+    def test_fixtures(self) -> None:
+        """
+        On all semi-directed fixtures, an OLP network has an embedding with all leaves on
+        one face, and a network with an OLP rooting on an edge is OLP.
+        """
+        from phylozoo.core.network.dnetwork.classifications import is_olp as d_is_olp
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+        from phylozoo.core.network.sdnetwork.features import root_locations
+        from tests.core.network.dnetwork.test_classifications import _has_face_with_all
+        from tests.fixtures import sd_networks as sdn
+
+        for net in vars(sdn).values():
+            if not isinstance(net, SemiDirectedPhyNetwork) or net.number_of_nodes() < 3:
+                continue
+            result = is_olp(net)
+            edges = list(net._graph._directed.edges()) + list(net._graph._undirected.edges())
+            if result:
+                assert _has_face_with_all(edges, set(net.leaves))
+            _, edge_locs, _ = root_locations(net)
+            if any(d_is_olp(to_d_network(net, root_location=loc)) for loc in edge_locs):
+                assert result

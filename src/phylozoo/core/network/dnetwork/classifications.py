@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import itertools
 
 from ...primitives.d_multigraph.features import has_parallel_edges as graph_has_parallel_edges
-from .features import blobs, omnians
+from .features import blobs, omnians, shortcuts
 from ....utils.exceptions import (
     PhyloZooNotImplementedError,
     PhyloZooValueError,
@@ -865,8 +865,9 @@ def is_normal(network: "DirectedPhyNetwork") -> bool:
     """
     Check if the network is normal.
 
-    A reticulation arc (u, v) is a shortcut if there is a directed path from u to v
-    that does not traverse (u, v). A normal network is a tree-child network without shortcuts.
+    A hybrid edge (u, v) is a shortcut if there is a directed path from u to v that does
+    not use (u, v). A normal network is a tree-child network without shortcuts (see
+    :func:`~phylozoo.core.network.dnetwork.features.shortcuts`).
 
     Parameters
     ----------
@@ -922,42 +923,61 @@ def is_normal(network: "DirectedPhyNetwork") -> bool:
     >>> is_normal(net)
     False
     """
-    import networkx as nx
-
     if network.number_of_nodes() == 0:
         return True
+    return is_treechild(network) and not shortcuts(network)
 
-    # Step 1: Check if tree-child (normal networks must be tree-child)
-    if not is_treechild(network):
-        return False
 
-    # Step 2: Check for parallel edges (they are always shortcuts)
-    if has_parallel_edges(network):
-        return False
+@lru_cache(maxsize=128)
+def is_olp(network: "DirectedPhyNetwork") -> bool:
+    """
+    Check if the network is outer-labeled planar (OLP).
 
-    # Step 3: Check each hybrid edge for shortcuts
-    # A hybrid edge (u, v) is a shortcut if there's a directed path from u to v
-    # that doesn't use the edge (u, v)
-    hybrid_edges = network.hybrid_edges
+    A directed network is outer-labeled planar if its underlying undirected graph has a
+    planar embedding with the root and all leaves on the outer face. Moulton and Wu call
+    such networks terminal planar :cite:`Moulton2023`.
 
-    # If no hybrid edges, network is a tree (normal)
-    if not hybrid_edges:
+    Parameters
+    ----------
+    network : DirectedPhyNetwork
+        The directed phylogenetic network to check.
+
+    Returns
+    -------
+    bool
+        True if the network is outer-labeled planar, False otherwise.
+
+    Notes
+    -----
+    For a vertex set U of a finite graph G, the U-cone of G is obtained by adding a new
+    vertex adjacent to every vertex of U. The U-cone is planar if and only if G has an
+    embedding in the sphere with all vertices of U on a common face boundary (Section 5 of
+    :cite:`Georgakopoulos2024`), and that face can be made the outer face of a plane
+    embedding. This function builds the U-cone of the underlying undirected graph with U
+    the set of leaves and the root, and runs the linear-time planarity test of NetworkX.
+
+    For empty or single-node networks, this function returns True. All trees and all
+    level-1 networks are outer-labeled planar.
+
+    Examples
+    --------
+    >>> from phylozoo import DirectedPhyNetwork
+    >>> net = DirectedPhyNetwork(
+    ...     edges=[(7, 5), (7, 6), (5, 4), (6, 4), (4, 1), (5, 2), (6, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_olp(net)
+    True
+    """
+    import networkx as nx
+
+    if network.number_of_nodes() <= 1:
         return True
 
-    # Get the underlying NetworkX graph
-    nx_graph = network._graph._graph
-
-    # For each hybrid edge, check if there's an alternative path. The edge is removed
-    # and restored in place rather than copying the whole graph per hybrid edge, which
-    # made this O(reticulations * (V + E)) in copying alone.
-    for u, v, key in hybrid_edges:
-        edge_data = dict(nx_graph.edges[u, v, key])
-        nx_graph.remove_edge(u, v, key)
-        try:
-            has_alternative = nx.has_path(nx_graph, u, v)
-        finally:
-            nx_graph.add_edge(u, v, key=key, **edge_data)
-        if has_alternative:
-            return False
-
-    return True
+    graph = nx.Graph()
+    graph.add_nodes_from(network._graph._graph.nodes)
+    graph.add_edges_from((u, v) for u, v in network._graph._graph.edges())
+    apex = object()
+    graph.add_edges_from((apex, t) for t in network.leaves | {network.root_node})
+    is_planar, _ = nx.check_planarity(graph)
+    return is_planar

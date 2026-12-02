@@ -817,3 +817,130 @@ def is_weakly_treebased(network: "SemiDirectedPhyNetwork") -> bool:
         if is_treebased(d_net):
             return True
     return False
+
+
+@lru_cache(maxsize=128)
+def is_weakly_normal(network: "SemiDirectedPhyNetwork") -> bool:
+    """
+    Check if the network is weakly normal.
+
+    A semi-directed network is weakly normal if there exists at least one rooting (on an
+    edge) that yields a directed network that is normal, i.e. tree-child and without
+    shortcuts.
+
+    Parameters
+    ----------
+    network : SemiDirectedPhyNetwork
+        The semi-directed phylogenetic network.
+
+    Returns
+    -------
+    bool
+        True if some edge rooting is normal, False otherwise.
+
+    Raises
+    ------
+    PhyloZooNotImplementedError
+        If the network is non-binary or has parallel edges.
+
+    Notes
+    -----
+    Only rootings on edges are considered; node rootings are ignored.
+    For empty or single-node networks, returns True (vacuously).
+
+    Examples
+    --------
+    >>> from phylozoo.core.network import SemiDirectedPhyNetwork
+    >>> from phylozoo.core.network.sdnetwork.classifications import is_weakly_normal
+    >>> net = SemiDirectedPhyNetwork(
+    ...     undirected_edges=[(3, 1), (3, 2), (3, 4)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (4, {'label': 'C'})],
+    ... )
+    >>> is_weakly_normal(net)
+    True
+
+    >>> # Node 5 is a parent of hybrids 4 and 7, so no rooting is tree-child
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(5, 4), (6, 4), (5, 7), (8, 7)],
+    ...     undirected_edges=[(5, 6), (6, 8), (4, 1), (7, 2), (8, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})],
+    ... )
+    >>> is_weakly_normal(net)
+    False
+    """
+    from .derivations import to_d_network
+    from ...network.dnetwork.classifications import is_normal
+
+    if network.number_of_nodes() <= 1:
+        return True
+    if not is_binary(network):
+        raise PhyloZooNotImplementedError(
+            "is_weakly_normal is not implemented for non-binary networks."
+        )
+    if has_parallel_edges(network):
+        raise PhyloZooNotImplementedError(
+            "is_weakly_normal is not implemented for networks with parallel edges."
+        )
+
+    for loc in _edge_root_locations(network):
+        if is_normal(to_d_network(network, root_location=loc)):
+            return True
+    return False
+
+
+@lru_cache(maxsize=128)
+def is_olp(network: "SemiDirectedPhyNetwork") -> bool:
+    """
+    Check if the network is outer-labeled planar (OLP).
+
+    A semi-directed network is outer-labeled planar if its underlying undirected graph has a
+    planar embedding with all leaves on the outer face :cite:`Holtgrefe2025b`.
+
+    Parameters
+    ----------
+    network : SemiDirectedPhyNetwork
+        The semi-directed phylogenetic network to check.
+
+    Returns
+    -------
+    bool
+        True if the network is outer-labeled planar, False otherwise.
+
+    Notes
+    -----
+    For a vertex set U of a finite graph G, the U-cone of G is obtained by adding a new
+    vertex adjacent to every vertex of U. The U-cone is planar if and only if G has an
+    embedding in the sphere with all vertices of U on a common face boundary (Section 5 of
+    :cite:`Georgakopoulos2024`), and that face can be made the outer face of a plane
+    embedding. This function builds the U-cone of the underlying undirected graph with U
+    the set of leaves, and runs the linear-time planarity test of NetworkX.
+
+    For empty or single-node networks, this function returns True. A semi-directed network
+    is outer-labeled planar if some rooting of it is (see
+    :func:`phylozoo.core.network.dnetwork.classifications.is_olp`).
+
+    Examples
+    --------
+    >>> from phylozoo.core.network import SemiDirectedPhyNetwork
+    >>> from phylozoo.core.network.sdnetwork.classifications import is_olp
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(5, 4), (6, 4)],
+    ...     undirected_edges=[(5, 6), (4, 1), (5, 2), (6, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_olp(net)
+    True
+    """
+    import networkx as nx
+
+    if network.number_of_nodes() <= 1:
+        return True
+
+    graph = nx.Graph()
+    graph.add_nodes_from(network._graph.nodes())
+    graph.add_edges_from((u, v) for u, v in network._graph._directed.edges())
+    graph.add_edges_from((u, v) for u, v in network._graph._undirected.edges())
+    apex = object()
+    graph.add_edges_from((apex, leaf) for leaf in network.leaves)
+    is_planar, _ = nx.check_planarity(graph)
+    return is_planar

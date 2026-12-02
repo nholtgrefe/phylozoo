@@ -18,6 +18,7 @@ from phylozoo.core.network.dnetwork.classifications import (
     is_binary,
     is_galled,
     is_normal,
+    is_olp,
     is_siblingfree,
     is_simple,
     is_stackfree,
@@ -1096,6 +1097,36 @@ class TestIsNormal:
         assert is_normal(dn.LEVEL_1_DNETWORK_SINGLE_HYBRID_BINARY) is True
 
 
+class TestIsNormalMatchesDefinition:
+    """is_normal agrees with checking tree-child and searching for shortcut paths."""
+
+    def test_matches_definition_on_fixtures(self) -> None:
+        """
+        On all directed fixtures, a network is normal iff it is tree-child and no hybrid
+        edge (u, v) has another u-v path.
+        """
+        import networkx as nx
+
+        from tests.fixtures import directed_networks as dn
+
+        outcomes = set()
+        for net in vars(dn).values():
+            if not isinstance(net, DirectedPhyNetwork):
+                continue
+            graph = net._graph._graph.copy()
+            has_shortcut = False
+            for u, v, key in net.hybrid_edges:
+                data = dict(graph.edges[u, v, key])
+                graph.remove_edge(u, v, key)
+                has_shortcut |= nx.has_path(graph, u, v)
+                graph.add_edge(u, v, key=key, **data)
+            expected = net.number_of_nodes() == 0 or (is_treechild(net) and not has_shortcut)
+            result = is_normal(net)
+            assert result == expected
+            outcomes.add(result)
+        assert outcomes == {True, False}
+
+
 class TestIsGalled:
     """Test cases for is_galled function."""
 
@@ -1219,3 +1250,105 @@ class TestIsUltrametric:
         assert is_ultrametric(dn.DTREE_SINGLE_NODE) is True
         # Note: DTREE_SMALL_BINARY may not be ultrametric if paths have different lengths
         # This test is just to verify the function works with fixtures
+
+
+def _has_face_with_all(edges: list, terminals: set) -> bool:
+    """
+    Constructive OLP check: find a planar embedding of the graph plus an apex adjacent to
+    the terminals, remove the apex, and look for a face that contains every terminal.
+    """
+    import networkx as nx
+
+    graph = nx.Graph(edges)
+    apex = "__apex__"
+    graph.add_edges_from((apex, t) for t in terminals)
+    is_planar, embedding = nx.check_planarity(graph)
+    if not is_planar:
+        return False
+    embedding.remove_node(apex)
+    visited: set = set()
+    for u, v in embedding.edges():
+        if (u, v) in visited:
+            continue
+        face = embedding.traverse_face(u, v, mark_half_edges=visited)
+        if terminals <= set(face):
+            return True
+    return False
+
+
+class TestIsOlp:
+    """Test cases for is_olp() on directed networks."""
+
+    # Binary level-2 network whose blob is a subdivided K_{2,3} (nodes 9 and 10 joined by
+    # three paths) with the root or a leaf attached to each path: not OLP.
+    NOT_OLP_EDGES = [
+        (0, 3), (0, 4), (3, 1), (3, 9), (4, 2), (4, 5), (9, 7), (9, 11),
+        (5, 10), (10, 6), (10, 11), (7, 5), (7, 8), (11, 12),
+    ]  # fmt: skip
+    # Binary level-2 network that is not OLP because of where the root is; its
+    # semi-directed network is OLP.
+    ROOT_MATTERS_EDGES = [
+        (0, 10), (0, 3), (10, 7), (10, 11), (3, 9), (3, 5), (9, 2), (9, 11),
+        (4, 1), (4, 5), (5, 6), (7, 4), (7, 8), (11, 12),
+    ]  # fmt: skip
+    LEAVES = [(1, {"label": "A"}), (2, {"label": "B"}), (6, {"label": "C"}),
+              (8, {"label": "D"}), (12, {"label": "E"})]  # fmt: skip
+
+    def test_trees_and_small_networks(self) -> None:
+        """Empty, single-node and tree networks are OLP."""
+        from tests.fixtures import directed_networks as dn
+
+        assert is_olp(dn.DTREE_EMPTY)
+        assert is_olp(dn.DTREE_SINGLE_NODE)
+        assert is_olp(dn.DTREE_SMALL_BINARY)
+
+    def test_level_1_network(self) -> None:
+        """Level-1 networks are OLP."""
+        from tests.fixtures import directed_networks as dn
+
+        assert is_olp(dn.LEVEL_1_DNETWORK_SINGLE_HYBRID_BINARY)
+
+    def test_not_olp(self) -> None:
+        """A blob that is a subdivided K_{2,3} with terminals on all three paths."""
+        net = DirectedPhyNetwork(edges=self.NOT_OLP_EDGES, nodes=self.LEAVES)
+        assert not is_olp(net)
+
+    def test_root_counts_as_terminal(self) -> None:
+        """The root must lie on the outer face as well as the leaves."""
+        from phylozoo.core.network.dnetwork.derivations import to_sd_network
+        from phylozoo.core.network.sdnetwork.classifications import is_olp as sd_is_olp
+
+        net = DirectedPhyNetwork(edges=self.ROOT_MATTERS_EDGES, nodes=self.LEAVES)
+        assert not is_olp(net)
+        assert sd_is_olp(to_sd_network(net))
+
+    def test_fixtures(self) -> None:
+        """
+        On all directed fixtures: an OLP network has an embedding with the root and leaves
+        on one face, level-1 networks are OLP, a binary level-2 network is OLP iff its
+        underlying graph is outerplanar (Moulton and Wu, Theorem IV.2), and the
+        semi-directed network of an OLP network is OLP.
+        """
+        import networkx as nx
+
+        from phylozoo.core.network.dnetwork.derivations import to_sd_network
+        from phylozoo.core.network.sdnetwork.classifications import is_olp as sd_is_olp
+        from tests.fixtures import directed_networks as dn
+
+        outcomes = set()
+        for net in vars(dn).values():
+            if not isinstance(net, DirectedPhyNetwork) or net.number_of_nodes() < 3:
+                continue
+            result = is_olp(net)
+            outcomes.add(result)
+            edges = list(net._graph._graph.edges())
+            if result:
+                assert _has_face_with_all(edges, net.leaves | {net.root_node})
+                assert sd_is_olp(to_sd_network(net))
+            if level(net) <= 1:
+                assert result
+            if level(net) == 2 and is_binary(net):
+                graph = nx.Graph(edges)
+                graph.add_edges_from(("__apex__", v) for v in list(graph.nodes))
+                assert result == nx.check_planarity(graph)[0]
+        assert True in outcomes
