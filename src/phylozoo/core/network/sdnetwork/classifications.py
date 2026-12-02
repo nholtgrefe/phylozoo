@@ -471,11 +471,9 @@ def is_siblingfree(network: "SemiDirectedPhyNetwork") -> bool:
     Check if the network is sibling-free.
 
     Two distinct hybrid nodes are siblings if they share a parent, i.e. a node with a
-    directed edge into each of them. A network is sibling-free if it has no
-    siblings. Since directed edges in a semi-directed network always enter hybrid nodes,
-    this means that no node has two outgoing directed edges. Rooting the network does not
-    change the parents of hybrid nodes, so a semi-directed network is sibling-free if and
-    only if any (equivalently, every) rooting of it is sibling-free.
+    directed edge into each of them. A network is sibling-free if it has no siblings.
+    Since directed edges in a semi-directed network always enter hybrid nodes, this means
+    that no node has two outgoing directed edges.
 
     Parameters
     ----------

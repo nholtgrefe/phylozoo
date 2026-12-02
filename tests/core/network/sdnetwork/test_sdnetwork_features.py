@@ -628,8 +628,9 @@ class TestOmniansSemiDirected:
 
     def test_strongly_tree_child_iff_no_omnians(self) -> None:
         """
-        A semi-directed network has no omnians iff every rooting is tree-child, and the
-        omnians of each rooting (except the root) are the omnians of the network.
+        A semi-directed network has no omnians iff every rooting (on a vertex, an undirected
+        edge or a directed edge) is tree-child. In a rooting on a vertex or an undirected
+        edge, the omnians other than the root are the omnians of the network.
         """
         from phylozoo.core.network.dnetwork.classifications import is_treechild
         from phylozoo.core.network.dnetwork.features import omnians as d_omnians
@@ -642,14 +643,16 @@ class TestOmniansSemiDirected:
                 continue
             sd_omnians = omnians(net)
             checked_with_omnians += bool(sd_omnians)
-            node_locs, edge_locs, _ = root_locations(net)
+            node_locs, undir_locs, dir_locs = root_locations(net)
             all_treechild = True
-            for loc in [*node_locs, *edge_locs]:
+            for loc in [*node_locs, *undir_locs, *dir_locs]:
                 rooted = to_d_network(net, loc)
                 all_treechild &= is_treechild(rooted)
+            assert all_treechild == (not sd_omnians)
+            for loc in [*node_locs, *undir_locs]:
+                rooted = to_d_network(net, loc)
                 rooted_omnians = {n for n in d_omnians(rooted) if n in net._graph.nodes()}
                 assert rooted_omnians - {loc} == sd_omnians - {loc}
-            assert all_treechild == (not sd_omnians)
         assert checked_with_omnians > 0
 
     def test_mixed_network_raises(self) -> None:

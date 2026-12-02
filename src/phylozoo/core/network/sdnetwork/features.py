@@ -327,8 +327,8 @@ def omnians(network: SemiDirectedPhyNetwork) -> set[T]:
     node whose outgoing directed edge enters another hybrid node. Leaves are never
     omnians. This generalizes omnians of directed networks (nodes whose children are all
     hybrid nodes, see :func:`phylozoo.core.network.dnetwork.features.omnians`): in every
-    rooting of the network in which an omnian is not the root, all its children are
-    hybrid nodes.
+    rooting on an undirected edge, all children of an omnian are hybrid nodes. A rooting on
+    a directed edge leaving an omnian makes the omnian's undirected edge a child edge.
 
     Parameters
     ----------

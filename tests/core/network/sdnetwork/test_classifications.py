@@ -590,7 +590,7 @@ class TestIsSiblingfree:
     def test_matches_every_edge_rooting_on_fixtures(self) -> None:
         """
         On binary fixtures without parallel edges, a semi-directed network is sibling-free
-        if and only if each of its rootings on an edge is sibling-free.
+        if and only if every rooting on an edge (undirected or directed) is sibling-free.
         """
         from phylozoo.core.network.dnetwork import classifications as dc
         from phylozoo.core.network.sdnetwork.derivations import to_d_network
@@ -605,9 +605,12 @@ class TestIsSiblingfree:
                 continue
             result = is_siblingfree(net)
             outcomes.add(result)
-            _, edge_locs, _ = root_locations(net)
-            for loc in edge_locs:
-                assert dc.is_siblingfree(to_d_network(net, root_location=loc)) == result
+            _, undir_locs, dir_locs = root_locations(net)
+            rooted = [
+                dc.is_siblingfree(to_d_network(net, root_location=loc))
+                for loc in [*undir_locs, *dir_locs]
+            ]
+            assert result == all(rooted)
         assert outcomes == {True, False}
 
 
@@ -811,12 +814,16 @@ class TestIsStronglyTreechildMatchesRootings:
         return all(is_treechild(to_d_network(net, root_location=loc)) for loc in locations)
 
     def test_matches_every_edge_rooting_on_fixtures(self) -> None:
-        """is_strongly_treechild is True iff every rooting on an edge is tree-child."""
+        """
+        is_strongly_treechild is True iff every rooting on an edge (undirected or directed)
+        is tree-child.
+        """
         from phylozoo.core.network.sdnetwork.features import root_locations
 
         outcomes = set()
         for net in self._binary_fixtures_without_parallel_edges():
-            _, edge_locs, _ = root_locations(net)
+            _, undir_locs, dir_locs = root_locations(net)
+            edge_locs = [*undir_locs, *dir_locs]
             assert edge_locs, "a semi-directed network with >= 3 nodes has an edge rooting"
             result = is_strongly_treechild(net)
             assert result == self._all_rootings_treechild(net, edge_locs)
@@ -824,14 +831,17 @@ class TestIsStronglyTreechildMatchesRootings:
         assert outcomes == {True, False}
 
     def test_matches_every_rooting_on_fixtures(self) -> None:
-        """is_strongly_treechild is True iff every rooting (edge or vertex) is tree-child."""
+        """
+        is_strongly_treechild is True iff every rooting (on a vertex, an undirected edge or
+        a directed edge) is tree-child.
+        """
         from phylozoo.core.network.sdnetwork.features import root_locations
 
         outcomes = set()
         for net in self._binary_fixtures_without_parallel_edges():
-            node_locs, edge_locs, _ = root_locations(net)
+            node_locs, undir_locs, dir_locs = root_locations(net)
             result = is_strongly_treechild(net)
-            assert result == self._all_rootings_treechild(net, [*node_locs, *edge_locs])
+            assert result == self._all_rootings_treechild(net, [*node_locs, *undir_locs, *dir_locs])
             outcomes.add(result)
         assert outcomes == {True, False}
 
@@ -897,6 +907,66 @@ class TestIsWeaklyTreechild:
                 continue
             if is_strongly_treechild(net):
                 assert is_weakly_treechild(net)
+
+
+class TestIsWeaklyTreechildFigure7:
+    """
+    Networks N2 and N3 of Fig. 7 of Holtgrefe et al. (Theory in Biosciences, 2026).
+    """
+
+    @staticmethod
+    def _labels(names: list[str]) -> list:
+        return [(name, {"label": name}) for name in names]
+
+    def test_n2_is_weakly_but_not_strongly_treechild(self) -> None:
+        """
+        N2 has one omnian b. Only rootings on the directed edges leaving b are tree-child,
+        since the root then becomes b's parent and b's undirected edge a child edge.
+        """
+        from phylozoo.core.network.dnetwork.classifications import is_treechild
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+        from phylozoo.core.network.sdnetwork.features import root_locations
+
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[("a8", "h7"), ("b", "h7"), ("c5", "h6"), ("b", "h6")],
+            undirected_edges=[
+                ("t", "a1"), ("a1", "a10"), ("a10", "a9"), ("a9", "a8"),
+                ("t", "c2"), ("c2", "c3"), ("c3", "c4"), ("c4", "c5"), ("t", "b"),
+                ("a1", "x1"), ("a10", "x10"), ("a9", "x9"), ("a8", "x8"), ("h7", "x7"),
+                ("c2", "x2"), ("c3", "x3"), ("c4", "x4"), ("c5", "x5"), ("h6", "x6"),
+            ],
+            nodes=self._labels([f"x{i}" for i in range(1, 11)]),
+        )  # fmt: skip
+        assert is_weakly_treechild(net) is True
+        assert is_strongly_treechild(net) is False
+
+        _, undir_locs, dir_locs = root_locations(net)
+        treechild_locs = {
+            (u, v)
+            for u, v, _key in [*undir_locs, *dir_locs]
+            if is_treechild(to_d_network(net, root_location=(u, v, _key)))
+        }
+        assert treechild_locs == {("b", "h7"), ("b", "h6")}
+
+    def test_n3_is_not_weakly_treechild(self) -> None:
+        """
+        N3 is not weakly tree-child: the undirected edge {r, o} joins the omnian o to the
+        reticulation r.
+        """
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[
+                ("p", "r"), ("q", "r"), ("o", "h5"), ("o", "h4"), ("a6", "h5"), ("c3", "h4"),
+            ],
+            undirected_edges=[
+                ("r", "o"), ("p", "q2"), ("q2", "q"), ("p", "a8"), ("a8", "a7"), ("a7", "a6"),
+                ("q", "c1"), ("c1", "c2"), ("c2", "c3"),
+                ("a8", "x8"), ("a7", "x7"), ("a6", "x6"), ("h5", "x5"), ("h4", "x4"),
+                ("c3", "x3"), ("c2", "x2"), ("c1", "x1"), ("q2", "x9"),
+            ],
+            nodes=self._labels([f"x{i}" for i in range(1, 10)]),
+        )  # fmt: skip
+        assert is_weakly_treechild(net) is False
+        assert is_strongly_treechild(net) is False
 
 
 class TestIsStronglyTreebased:
@@ -1096,7 +1166,7 @@ class TestIsWeaklyNormal:
     def test_matches_edge_rootings_on_fixtures(self) -> None:
         """
         On binary fixtures without parallel edges, is_weakly_normal is True iff some
-        rooting on an edge is normal.
+        rooting on an edge (undirected or directed) is normal.
         """
         from phylozoo.core.network.dnetwork.classifications import is_normal
         from phylozoo.core.network.sdnetwork.derivations import to_d_network
@@ -1109,10 +1179,10 @@ class TestIsWeaklyNormal:
                 continue
             if not is_binary(net) or has_parallel_edges(net):
                 continue
-            _, edge_locs, _ = root_locations(net)
+            _, undir_locs, dir_locs = root_locations(net)
             result = is_weakly_normal(net)
             assert result == any(
-                is_normal(to_d_network(net, root_location=loc)) for loc in edge_locs
+                is_normal(to_d_network(net, root_location=loc)) for loc in [*undir_locs, *dir_locs]
             )
             outcomes.add(result)
         assert outcomes == {True, False}
@@ -1178,6 +1248,7 @@ class TestIsOlp:
             edges = list(net._graph._directed.edges()) + list(net._graph._undirected.edges())
             if result:
                 assert _has_face_with_all(edges, set(net.leaves))
-            _, edge_locs, _ = root_locations(net)
+            _, undir_locs, dir_locs = root_locations(net)
+            edge_locs = [*undir_locs, *dir_locs]
             if any(d_is_olp(to_d_network(net, root_location=loc)) for loc in edge_locs):
                 assert result
