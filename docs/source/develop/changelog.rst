@@ -4,6 +4,76 @@ Changelog
 Version History
 ---------------
 
+0.5
+~~~
+
+0.5.0
+^^^^^
+
+A network classification release: new checks for sibling-free, weakly normal and
+outer-labeled planar networks, shortcuts of directed networks and omnians of semi-directed
+networks, and a linear-time check for strongly tree-child networks. It also fixes the
+semi-directed galled check and the gamma values that ``to_sd_network`` dropped.
+
+Added
+"""""
+
+* :func:`~phylozoo.core.network.sdnetwork.features.omnians` is implemented for semi-directed
+  networks: an omnian is a node with at least one outgoing directed edge and at most one
+  incident undirected edge :cite:`Holtgrefe2025c`. A semi-directed network has no
+  omnians if and only if every rooting of it is tree-child. As for directed networks, it
+  warns if the network has parallel edges.
+* :func:`~phylozoo.core.network.dnetwork.classifications.is_siblingfree` and
+  :func:`~phylozoo.core.network.sdnetwork.classifications.is_siblingfree` check whether no two
+  hybrid nodes share a parent. For now they only support binary networks without parallel
+  edges.
+* :func:`~phylozoo.core.network.dnetwork.features.shortcuts` returns the hybrid edges of a
+  directed network that are shortcuts. It needs one descendant search per parent of a hybrid
+  node, and :func:`~phylozoo.core.network.dnetwork.classifications.is_normal` now uses it.
+* :func:`~phylozoo.core.network.sdnetwork.classifications.is_weakly_normal` checks whether
+  some rooting on an edge is normal. Like the tree-based checks, it only supports binary
+  networks without parallel edges.
+* :func:`~phylozoo.core.network.dnetwork.classifications.is_olp` and
+  :func:`~phylozoo.core.network.sdnetwork.classifications.is_olp` check whether a network is
+  outer-labeled planar: whether its underlying undirected graph has a planar embedding with
+  all leaves (and, for directed networks, the root) on the outer face
+  (:cite:`Moulton2023`, :cite:`Holtgrefe2025b`). The check adds one vertex adjacent to these
+  vertices and runs the linear-time planarity test of NetworkX, which is equivalent by
+  Section 5 of :cite:`Georgakopoulos2024`.
+
+Changed
+"""""""
+
+* :func:`~phylozoo.core.network.sdnetwork.classifications.is_strongly_treechild` no longer
+  builds and checks a rooted network for every edge. It uses the characterization that a
+  binary semi-directed network is strongly tree-child if and only if it is stack-free and
+  sibling-free :cite:`Holtgrefe2025c`, which takes linear time.
+
+Fixed
+"""""
+
+* :func:`~phylozoo.core.network.sdnetwork.classifications.is_galled` reported every
+  semi-directed network with two or more hybrid nodes in one blob as not galled. It treated
+  an up-down path between two hybrid nodes as one being an ancestor of the other, but such a
+  path only shows that they have a common ancestor. The function now uses that a network is
+  galled if and only if the outgoing edge of every hybrid node is a cut-edge, and agrees with
+  the directed :func:`~phylozoo.core.network.dnetwork.classifications.is_galled`. It now
+  raises :class:`~phylozoo.utils.exceptions.general.PhyloZooNotImplementedError` for
+  non-binary networks.
+* The documentation described stack-free networks as networks in which no two hybrid nodes
+  share a parent. It now says, as the code does, that no hybrid node has a hybrid child.
+* The documentation described galled networks as networks in which each reticulation is in
+  its own cycle. It now gives the definition the code uses: no hybrid node is an ancestor of
+  another hybrid node in the same blob.
+* :func:`~phylozoo.core.network.dnetwork.derivations.to_sd_network` no longer drops the gamma
+  of a hybrid edge when it suppresses a degree-2 node between a tree edge and that hybrid
+  edge (for example a root whose child is a hybrid). The merged edge stays directed into the
+  hybrid, keeps the hybrid edge's gamma, and gets the summed branch length. Before, the
+  resulting network could have a hybrid node with gamma on only some of its incoming edges,
+  so rebuilding and validating it failed. The same fix applies to every function that
+  suppresses degree-2 nodes in semi-directed networks, such as
+  :func:`~phylozoo.core.network.sdnetwork.transformations.identify_parallel_edges`.
+
 0.4
 ~~~
 
@@ -43,7 +113,7 @@ Changed
 * ``get_edge_attribute`` (and so ``get_branch_length``, ``get_bootstrap`` and ``get_gamma``)
   on :class:`~phylozoo.core.network.dnetwork.base.DirectedPhyNetwork` and
   :class:`~phylozoo.core.network.sdnetwork.base.MixedPhyNetwork` raises
-  :class:`~phylozoo.utils.exceptions.PhyloZooValueError` for an edge that does not exist,
+  :class:`~phylozoo.utils.exceptions.general.PhyloZooValueError` for an edge that does not exist,
   as documented, instead of returning ``None``. A ``key`` that does not match the single
   edge between two nodes is no longer ignored. A missing attribute on an existing edge still
   returns ``None``.
@@ -104,7 +174,7 @@ Added
 
 * ``pz-unrooted`` layout (:func:`~phylozoo.viz.sdnetwork.layout.unrooted.compute_pz_unrooted_layout`
   and :func:`~phylozoo.viz.dnetwork.layout.unrooted.compute_pz_unrooted_layout`, shared core in
-  :mod:`phylozoo.viz._unrooted`), the new default for
+  ``phylozoo.viz._unrooted``), the new default for
   :class:`~phylozoo.core.network.sdnetwork.sd_phynetwork.SemiDirectedPhyNetwork` and also
   available for :class:`~phylozoo.core.network.dnetwork.base.DirectedPhyNetwork`. The network
   is decomposed into blobs; the tree of blobs is drawn with the equal-angle algorithm, each
@@ -145,9 +215,8 @@ Added
   :attr:`~phylozoo.viz.dnetwork.style.DNetStyle.root_size` on
   :class:`~phylozoo.viz.dnetwork.style.DNetStyle`; ``label_rotation`` also on
   :class:`~phylozoo.viz.sdnetwork.style.SDNetStyle`.
-* Shared layout utilities :func:`~phylozoo.viz._layout_utils.stress_majorization`,
-  :func:`~phylozoo.viz._layout_utils.count_crossings` and
-  :func:`~phylozoo.viz._layout_utils.sort_key`.
+* Shared layout utilities ``stress_majorization``, ``count_crossings`` and ``sort_key`` in
+  ``phylozoo.viz._layout_utils``.
 * Documentation: the :doc:`plotting tutorial <../tutorials/visualization>` now walks through
   both network classes and every PhyloZoo layout with figures (replacing the semi-directed-only
   tutorial); the plotting and styling manuals describe the PhyloZoo layouts first; the viz API
@@ -217,12 +286,12 @@ Added
   and :func:`~phylozoo.core.network.sdnetwork.conversions.sdnetwork_from_graph`.
   With ``copy=False`` the network adopts the given graph instead of rebuilding it
   (the caller must not use the graph afterwards); label validation, leaf
-  auto-labelling and :meth:`validate` run exactly as before. All internal
+  auto-labelling and ``validate`` run exactly as before. All internal
   transformations use it, which removes one full graph construction from every
   conversion, subnetwork and displayed tree.
-* :meth:`has_node` and :meth:`all_degrees` on
-  :class:`~phylozoo.core.primitives.d_multigraph.DirectedMultiGraph` and
-  :class:`~phylozoo.core.primitives.m_multigraph.MixedMultiGraph` (``all_degrees``
+* ``has_node`` and ``all_degrees`` on
+  :class:`~phylozoo.core.primitives.d_multigraph.base.DirectedMultiGraph` and
+  :class:`~phylozoo.core.primitives.m_multigraph.base.MixedMultiGraph` (``all_degrees``
   returns every node's in-/out-/undirected degree in one pass), and
   :func:`~phylozoo.core.primitives.m_multigraph.features.has_updown_path` (linear-time
   existence test for an up-down path, without enumerating paths).
@@ -312,7 +381,7 @@ Added
 """""
 
 * Standard Graphviz ``dot`` format for
-  :class:`~phylozoo.core.primitives.m_multigraph.MixedMultiGraph`, alongside the
+  :class:`~phylozoo.core.primitives.m_multigraph.base.MixedMultiGraph`, alongside the
   existing ``phylozoo-dot`` (which remains the default). Undirected edges are
   written as ``u -> v [dir=none]`` inside a ``digraph``, so — unlike
   ``phylozoo-dot``, which mixes ``->`` and ``--`` in one ``graph`` block and is not
@@ -321,9 +390,9 @@ Added
   attribute formatting/parsing, node-id coercion and document parsing) is now
   shared between the directed- and mixed-multigraph handlers in a new
   :mod:`phylozoo.utils.io.format_utils.dot` module.
-* :class:`~phylozoo.core.network.sdnetwork.generator.SemiDirectedGenerator` and
-  :class:`~phylozoo.core.network.dnetwork.generator.DirectedGenerator` now inherit
-  :class:`~phylozoo.utils.io.IOMixin`, gaining ``save``/``load``/``to_string``/
+* :class:`~phylozoo.core.network.sdnetwork.generator.base.SemiDirectedGenerator` and
+  :class:`~phylozoo.core.network.dnetwork.generator.base.DirectedGenerator` now inherit
+  :class:`~phylozoo.utils.io.mixin.IOMixin`, gaining ``save``/``load``/``to_string``/
   ``from_string``/``convert``. They inherit the formats of their underlying graph
   — ``phylozoo-dot`` (default) and ``dot`` for the semi-directed generator,
   ``dot`` (default) and ``edgelist`` for the directed one — so a generator can be
@@ -358,7 +427,7 @@ Fixed
 """""
 
 * ``phylozoo-dot`` round-trip for
-  :class:`~phylozoo.core.primitives.m_multigraph.MixedMultiGraph`: the writer
+  :class:`~phylozoo.core.primitives.m_multigraph.base.MixedMultiGraph`: the writer
   injected a ``label=<node id>`` attribute on every label-less node, and the reader
   parsed that unquoted value back as an ``int``. A round-tripped graph therefore
   carried a spurious **non-string** ``label`` on every node, which broke downstream
@@ -376,7 +445,7 @@ Fixed
 Fixed
 """""
 
-* :attr:`~phylozoo.core.network.sdnetwork.generator.SemiDirectedGenerator.hybrid_sides`:
+* :attr:`~phylozoo.core.network.sdnetwork.generator.base.SemiDirectedGenerator.hybrid_sides`:
   a reticulation whose child slot was already occupied by an undirected (backbone)
   edge was still reported as a hybrid *side*. Attaching the required leaf to it then
   produced an invalid hybrid (total degree = in-degree + 2), raising a degree error
@@ -419,7 +488,7 @@ Added
   connecting edge; a fixed float (e.g. ``-7``) applies a uniform tilt to all labels,
   which reduces overlap in dense force-directed layouts.
 * ``anchor`` parameter on the internal ``draw_label`` rendering helper
-  (:mod:`phylozoo.viz._render`): taxon labels are now automatically placed on the side
+  (``phylozoo.viz._render``): taxon labels are now automatically placed on the side
   of the node facing away from the connecting edge, preventing labels from crossing edges
   in ``neato`` and related layouts.
 * New tutorials:
@@ -490,7 +559,7 @@ Internal
   :mod:`phylozoo.core.distance.decomposition` refactored for readability;
   no API change.
 * Edge routing for the ``pz-radial`` and spring-embedder (``neato``/``fdp``) layouts
-  improved in :mod:`phylozoo.viz.sdnetwork.layout`.
+  improved in ``phylozoo.viz.sdnetwork.layout``.
 
 0.2.1
 ^^^^^
@@ -532,6 +601,10 @@ Changed
 
 0.2.0
 ^^^^^
+
+A triplets release: rooted triplets are a new data type next to quartets, and directed
+networks can list their displayed triplets. Tests and linting now run on every push, and the
+TSP solvers moved to the ``physquirrel`` package.
 
 Added
 """""
@@ -581,14 +654,99 @@ Removed
 0.1.2
 ^^^^^
 
-* Fixed newick parsing branch length order: it must be after the hybrid marker, not before.
+Fixed
+"""""
+
+* The eNewick reader expected the branch length of a hybrid node's parent edge before the
+  hybrid marker (``(A,B):0.1#H1``). It now expects the marker first (``(A,B)#H1:0.1``), the
+  order used by the eNewick writer and by other software, and raises
+  ``ENewickParseError`` with a clear message for the old
+  order. A branch length without a hybrid marker is read as before.
+* A hybrid node that repeats its label at a later occurrence (``N27#H46:0`` both times) was
+  rejected as a duplicate label. Such an occurrence now adds another parent edge to the
+  hybrid, the same as a bare ``#H46:0``. Different labels for the same hybrid number still
+  raise ``ENewickParseError``.
+* Tests: a round trip of a large network with reticulations and branch lengths through
+  ``from_enewick`` and ``to_enewick`` gives an isomorphic network.
 
 0.1.1
 ^^^^^
 
-* Fixed docs build: added matplotlib to docs dependencies.
+Fixed
+"""""
+
+* The documentation build failed because the visualization modules import matplotlib.
+  matplotlib is now part of the ``docs`` extra.
+* Deploying the documentation to GitHub Pages is now a separate workflow
+  (``.github/workflows/docs.yml``) that runs on version tags and can also be started by
+  hand. The release workflow only publishes to PyPI.
+* The "Edit on GitHub" links in the documentation pointed to a ``main`` branch; they now
+  point to ``master``. The README logo and license link were also fixed.
 
 0.1.0
 ^^^^^
 
-* Initial public release.
+The first public release. It provides directed and semi-directed phylogenetic networks and
+the data types used to infer and compare them: splits, quartets, distance matrices and
+sequence alignments.
+
+Added
+"""""
+
+* Network classes :class:`~phylozoo.core.network.dnetwork.base.DirectedPhyNetwork` (rooted
+  and acyclic) and :class:`~phylozoo.core.network.sdnetwork.sd_phynetwork.SemiDirectedPhyNetwork`
+  (unrooted, with directed hybrid edges), and the less strict superclass
+  :class:`~phylozoo.core.network.sdnetwork.base.MixedPhyNetwork`. Networks are validated on
+  construction, cannot be changed afterwards, and store branch lengths, gamma values and
+  bootstrap support on their edges.
+* Network features: blobs and k-blobs, cut edges and cut-vertices, the LSA node and omnians
+  (directed networks), and root locations (semi-directed networks).
+* Network classifications: level, vertex level, reticulation number, and whether a network
+  is binary, a tree, simple, galled or stack-free. Directed networks can also be checked for
+  tree-child, tree-based, normal and ultrametric; semi-directed networks for strongly and
+  weakly tree-child and tree-based.
+* Conversions and derived networks: :func:`~phylozoo.core.network.dnetwork.derivations.to_sd_network`,
+  :func:`~phylozoo.core.network.sdnetwork.derivations.to_d_network`,
+  :func:`~phylozoo.core.network.sdnetwork.derivations.root_at_outgroup`,
+  :func:`~phylozoo.core.network.dnetwork.transformations.to_lsa_network`, subnetworks and
+  k-taxon subnetworks, the tree of blobs, suppression of 2-blobs, identification of parallel
+  edges and binary resolution.
+* Derived data: displayed trees, displayed splits and displayed quartets, the splits
+  induced by cut edges, leaf-to-leaf distances, and the partition of the leaves at a blob.
+  Isomorphism checks for both network classes, optionally comparing node and edge
+  attributes.
+* Level-k generators for both network classes, built with the R1 and R2 rules of
+  :cite:`Gambette2009` and deduplicated up to isomorphism, together with
+  ``generators_from_network`` and ``attach_leaves_to_generator`` to go from networks to
+  generators and back.
+* Multigraph primitives :class:`~phylozoo.core.primitives.d_multigraph.base.DirectedMultiGraph`
+  and :class:`~phylozoo.core.primitives.m_multigraph.base.MixedMultiGraph`, on which the network
+  classes are built, and :class:`~phylozoo.core.primitives.partition.Partition` and
+  :class:`~phylozoo.core.primitives.circular_ordering.CircularOrdering`.
+* Splits: :class:`~phylozoo.core.split.base.Split`,
+  :class:`~phylozoo.core.split.splitsystem.SplitSystem` and
+  :class:`~phylozoo.core.split.weighted_splitsystem.WeightedSplitSystem`, compatibility
+  checks, and the tree, distances and quartets of a split system.
+* Quartets: :class:`~phylozoo.core.quartet.base.Quartet`,
+  :class:`~phylozoo.core.quartet.qprofile.QuartetProfile` and
+  :class:`~phylozoo.core.quartet.qprofileset.QuartetProfileSet`, and the quartet distance.
+* Distance matrices: :class:`~phylozoo.core.distance.base.DistanceMatrix` with checks for
+  metrics, pseudo-metrics, the triangle inequality and the Kalmanson conditions, and exact
+  and approximate TSP solvers (``optimal_tsp_tour``, ``approximate_tsp_tour``) for circular
+  orderings.
+* Sequences: :class:`~phylozoo.core.sequence.base.MSA`, a NumPy-backed multiple sequence
+  alignment, with Hamming distances and bootstrapping, over the whole alignment or per gene.
+* File formats through ``save``, ``load``, ``to_string``, ``from_string`` and ``convert`` on
+  every class (:class:`~phylozoo.utils.io.mixin.IOMixin`): eNewick for both network classes, DOT
+  for directed networks and directed multigraphs, ``phylozoo-dot`` for semi-directed networks
+  and mixed multigraphs, edge lists, FASTA and NEXUS for alignments, PHYLIP, CSV and NEXUS
+  for distance matrices, and NEXUS for split systems. New formats are added through a format
+  registry.
+* Plotting with ``plot()`` (optional, needs matplotlib): the ``pz-dag`` layout for directed
+  networks, ``pz-radial`` for semi-directed trees, and NetworkX and Graphviz layouts, with a
+  style class per network type.
+* Utilities: an exception hierarchy under
+  :class:`~phylozoo.utils.exceptions.base.PhyloZooError` whose classes also inherit from the
+  matching built-in exception, :func:`~phylozoo.utils.validation.no_validation` to skip
+  repeated validation of intermediate objects, and :mod:`phylozoo.utils.parallel`.
+* Documentation: a user manual, an API reference and a quickstart tutorial.
