@@ -176,12 +176,23 @@ Note that the vertex level is always less than or equal to the level and they co
 **Stack-Free Networks**
 
 The :func:`~phylozoo.core.network.dnetwork.classifications.is_stackfree` function checks if the network
-is stack-free, meaning no two hybrid nodes share a common parent.
+is stack-free, meaning no hybrid node has another hybrid node as its child.
 
 .. code-block:: python
 
    # Check if network is stack-free
    is_stackfree = classifications.is_stackfree(network)
+
+**Sibling-Free Networks**
+
+The :func:`~phylozoo.core.network.dnetwork.classifications.is_siblingfree` function checks if the network
+is sibling-free, meaning no two hybrid nodes share a parent. It is
+currently only implemented for binary networks without parallel edges.
+
+.. code-block:: python
+
+   # Check if network is sibling-free
+   is_siblingfree = classifications.is_siblingfree(network)
 
 **Tree-Child Networks**
 

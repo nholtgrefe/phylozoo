@@ -11,12 +11,14 @@ This module tests classification functions including:
 
 import warnings
 
+import pytest
 
 from phylozoo.core.network import DirectedPhyNetwork
 from phylozoo.core.network.dnetwork.classifications import (
     is_binary,
     is_galled,
     is_normal,
+    is_siblingfree,
     is_simple,
     is_stackfree,
     is_tree,
@@ -570,6 +572,95 @@ class TestIsStackfreeNotStackfree:
             ],
         )
         assert not is_stackfree(net)  # Has at least one stack
+
+
+class TestIsSiblingfree:
+    """Test cases for is_siblingfree()."""
+
+    def test_trees_are_siblingfree(self) -> None:
+        """Trees (and empty or single-node networks) are sibling-free."""
+        from tests.fixtures import directed_networks as dn
+
+        assert is_siblingfree(dn.DTREE_EMPTY)
+        assert is_siblingfree(dn.DTREE_SINGLE_NODE)
+        assert is_siblingfree(dn.DTREE_SMALL_BINARY)
+
+    def test_siblingfree_network(self) -> None:
+        """Each tree node has at most one hybrid child."""
+        net = DirectedPhyNetwork(
+            edges=[(7, 5), (7, 6), (5, 4), (6, 4), (4, 1), (5, 2), (6, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert is_siblingfree(net)
+
+    def test_tree_node_with_two_hybrid_children(self) -> None:
+        """A tree node with two hybrid children makes the network not sibling-free."""
+        net = DirectedPhyNetwork(
+            edges=[(9, 5), (9, 6), (5, 4), (6, 4), (5, 7), (6, 8), (8, 7), (4, 1), (7, 2), (8, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert not is_siblingfree(net)
+
+    def test_stacked_hybrids_can_be_siblingfree(self) -> None:
+        """A hybrid with a hybrid child is a stack, not a pair of siblings."""
+        net = DirectedPhyNetwork(
+            edges=[
+                (9, 5), (9, 6), (5, 4), (6, 4), (4, 7), (5, 8), (8, 7),
+                (7, 1), (8, 2), (6, 3),
+            ],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert not is_stackfree(net)
+        assert is_siblingfree(net)
+
+    def test_non_binary_raises(self) -> None:
+        """Raises PhyloZooNotImplementedError for non-binary networks."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+        from tests.fixtures import directed_networks as dn
+
+        with pytest.raises(PhyloZooNotImplementedError, match="non-binary"):
+            is_siblingfree(dn.DTREE_NON_BINARY_SMALL)
+
+    def test_parallel_edges_raises(self) -> None:
+        """Raises PhyloZooNotImplementedError for networks with parallel edges."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+
+        net = DirectedPhyNetwork(
+            edges=[(3, 4), (3, 2), (4, 5), (4, 5), (5, 1)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"})],
+        )
+        with pytest.raises(PhyloZooNotImplementedError, match="parallel edges"):
+            is_siblingfree(net)
+
+    def test_matches_definition_and_sd_network_on_fixtures(self) -> None:
+        """
+        On binary fixtures without parallel edges, is_siblingfree matches the definition
+        and agrees with the semi-directed network obtained from the directed one.
+        """
+        from phylozoo.core.network.dnetwork.classifications import has_parallel_edges
+        from phylozoo.core.network.dnetwork.derivations import to_sd_network
+        from phylozoo.core.network.sdnetwork import classifications as sdc
+        from tests.fixtures import directed_networks as dn
+
+        outcomes = set()
+        for net in vars(dn).values():
+            if not isinstance(net, DirectedPhyNetwork) or net.number_of_nodes() < 3:
+                continue
+            if not is_binary(net) or has_parallel_edges(net):
+                continue
+            hybrids = net.hybrid_nodes
+            expected = not any(
+                sum(child in hybrids for child in net.children(v)) >= 2
+                for v in net.internal_nodes
+            )
+            result = is_siblingfree(net)
+            assert result == expected
+            outcomes.add(result)
+
+            sdnet = to_sd_network(net)
+            if sdc.is_binary(sdnet) and not sdc.has_parallel_edges(sdnet):
+                assert sdc.is_siblingfree(sdnet) == result
+        assert outcomes == {True, False}
 
 
 class TestIsTreechild:

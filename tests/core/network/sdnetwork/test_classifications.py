@@ -18,6 +18,7 @@ from phylozoo.core.network.sdnetwork.classifications import (
     has_parallel_edges,
     is_binary,
     is_galled,
+    is_siblingfree,
     is_simple,
     is_stackfree,
     is_strongly_treebased,
@@ -537,6 +538,75 @@ class TestIsStackfreeNotStackfree:
             ],
         )
         assert not is_stackfree(net)
+
+
+class TestIsSiblingfree:
+    """Test cases for is_siblingfree()."""
+
+    def test_trees_are_siblingfree(self) -> None:
+        """Trees (and empty or single-node networks) are sibling-free."""
+        from tests.fixtures import sd_networks as sdn
+
+        assert is_siblingfree(sdn.SDTREE_EMPTY)
+        assert is_siblingfree(sdn.SDTREE_SINGLE_NODE)
+        assert is_siblingfree(sdn.SDTREE_SMALL_BINARY)
+
+    def test_siblingfree_network(self) -> None:
+        """Each node has at most one outgoing directed edge."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(5, 4), (6, 4)],
+            undirected_edges=[(5, 6), (4, 1), (5, 2), (6, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert is_siblingfree(net)
+
+    def test_node_with_two_hybrid_children(self) -> None:
+        """A node with directed edges into two hybrids makes the network not sibling-free."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(5, 4), (6, 4), (5, 7), (8, 7)],
+            undirected_edges=[(5, 6), (6, 8), (4, 1), (7, 2), (8, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert not is_siblingfree(net)
+
+    def test_non_binary_raises(self) -> None:
+        """Raises PhyloZooNotImplementedError for non-binary networks."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+        from tests.fixtures import sd_networks as sdn
+
+        with pytest.raises(PhyloZooNotImplementedError, match="non-binary"):
+            is_siblingfree(sdn.SDTREE_NON_BINARY_SMALL)
+
+    def test_parallel_edges_raises(self) -> None:
+        """Raises PhyloZooNotImplementedError for networks with parallel edges."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+        from tests.fixtures import sd_networks as sdn
+
+        with pytest.raises(PhyloZooNotImplementedError, match="parallel edges"):
+            is_siblingfree(sdn.LEVEL_1_SDNETWORK_PARALLEL_EDGES)
+
+    def test_matches_every_edge_rooting_on_fixtures(self) -> None:
+        """
+        On binary fixtures without parallel edges, a semi-directed network is sibling-free
+        if and only if each of its rootings on an edge is sibling-free.
+        """
+        from phylozoo.core.network.dnetwork import classifications as dc
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+        from phylozoo.core.network.sdnetwork.features import root_locations
+        from tests.fixtures import sd_networks as sdn
+
+        outcomes = set()
+        for net in vars(sdn).values():
+            if not isinstance(net, SemiDirectedPhyNetwork) or net.number_of_nodes() < 3:
+                continue
+            if not is_binary(net) or has_parallel_edges(net):
+                continue
+            result = is_siblingfree(net)
+            outcomes.add(result)
+            _, edge_locs, _ = root_locations(net)
+            for loc in edge_locs:
+                assert dc.is_siblingfree(to_d_network(net, root_location=loc)) == result
+        assert outcomes == {True, False}
 
 
 class TestIsGalled:

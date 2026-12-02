@@ -453,6 +453,81 @@ def is_stackfree(network: "SemiDirectedPhyNetwork") -> bool:
     return True
 
 
+@lru_cache(maxsize=128)
+def is_siblingfree(network: "SemiDirectedPhyNetwork") -> bool:
+    """
+    Check if the network is sibling-free.
+
+    Two distinct hybrid nodes are siblings if they share a parent, i.e. a node with a
+    directed edge into each of them. A network is sibling-free if it has no
+    siblings. Since directed edges in a semi-directed network always enter hybrid nodes,
+    this means that no node has two outgoing directed edges. Rooting the network does not
+    change the parents of hybrid nodes, so a semi-directed network is sibling-free if and
+    only if any (equivalently, every) rooting of it is sibling-free.
+
+    Parameters
+    ----------
+    network : SemiDirectedPhyNetwork
+        The semi-directed phylogenetic network to check.
+
+    Returns
+    -------
+    bool
+        True if the network is sibling-free (no node is the parent of two hybrid nodes),
+        False otherwise.
+
+    Raises
+    ------
+    PhyloZooNotImplementedError
+        If the network is non-binary or has parallel edges.
+
+    Notes
+    -----
+    For empty networks or single-node networks, this function returns True.
+    All trees are sibling-free.
+
+    Examples
+    --------
+    >>> from phylozoo import SemiDirectedPhyNetwork
+    >>> # Each node has at most one outgoing directed edge (sibling-free)
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(5, 4), (6, 4)],
+    ...     undirected_edges=[(5, 6), (4, 1), (5, 2), (6, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_siblingfree(net)
+    True
+
+    >>> # Node 5 is a parent of hybrids 4 and 7 (not sibling-free)
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(5, 4), (6, 4), (5, 7), (8, 7)],
+    ...     undirected_edges=[(5, 6), (6, 8), (4, 1), (7, 2), (8, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_siblingfree(net)
+    False
+    """
+    if network.number_of_nodes() <= 1:
+        return True
+    if not is_binary(network):
+        raise PhyloZooNotImplementedError(
+            "is_siblingfree is not implemented for non-binary networks."
+        )
+    if has_parallel_edges(network):
+        raise PhyloZooNotImplementedError(
+            "is_siblingfree is not implemented for networks with parallel edges."
+        )
+
+    # Without parallel edges, a parent seen twice is the parent of two distinct hybrids
+    seen_parents: set[Any] = set()
+    for hybrid in network.hybrid_nodes:
+        for parent, _hybrid in network.incident_parent_edges(hybrid, keys=False, data=False):
+            if parent in seen_parents:
+                return False
+            seen_parents.add(parent)
+    return True
+
+
 def _edge_root_locations(network: "SemiDirectedPhyNetwork") -> list[tuple]:
     """
     Get all valid edge root locations (undirected + directed edges).

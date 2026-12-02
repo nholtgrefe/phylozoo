@@ -489,6 +489,84 @@ def is_stackfree(network: "DirectedPhyNetwork") -> bool:
 
 
 @lru_cache(maxsize=128)
+def is_siblingfree(network: "DirectedPhyNetwork") -> bool:
+    """
+    Check if the network is sibling-free.
+
+    Two distinct hybrid nodes are siblings if they share a parent. A network is
+    sibling-free if it has no siblings, i.e. no node is the parent of two hybrid nodes.
+
+    Parameters
+    ----------
+    network : DirectedPhyNetwork
+        The directed phylogenetic network to check.
+
+    Returns
+    -------
+    bool
+        True if the network is sibling-free (no node has two hybrid children), False
+        otherwise.
+
+    Raises
+    ------
+    PhyloZooNotImplementedError
+        If the network is non-binary or has parallel edges.
+
+    Notes
+    -----
+    For empty networks or single-node networks, this function returns True.
+    All trees are sibling-free.
+
+    Examples
+    --------
+    >>> from phylozoo import DirectedPhyNetwork
+    >>> # Each tree node has at most one hybrid child (sibling-free)
+    >>> net = DirectedPhyNetwork(
+    ...     edges=[
+    ...         (7, 5), (7, 6),  # Root to tree nodes
+    ...         (5, 4), (6, 4),  # Both lead to hybrid 4
+    ...         (4, 1), (5, 2), (6, 3)  # Leaves
+    ...     ],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_siblingfree(net)
+    True
+
+    >>> # Tree node 5 is a parent of hybrids 4 and 7 (not sibling-free)
+    >>> net = DirectedPhyNetwork(
+    ...     edges=[
+    ...         (9, 5), (9, 6),  # Root to tree nodes
+    ...         (5, 4), (6, 4),  # Hybrid 4
+    ...         (5, 7), (6, 8), (8, 7),  # Hybrid 7
+    ...         (4, 1), (7, 2), (8, 3)  # Leaves
+    ...     ],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> is_siblingfree(net)
+    False
+    """
+    if network.number_of_nodes() <= 1:
+        return True
+    if not is_binary(network):
+        raise PhyloZooNotImplementedError(
+            "is_siblingfree is not implemented for non-binary networks."
+        )
+    if has_parallel_edges(network):
+        raise PhyloZooNotImplementedError(
+            "is_siblingfree is not implemented for networks with parallel edges."
+        )
+
+    # Without parallel edges, a parent seen twice is the parent of two distinct hybrids
+    seen_parents: set[Any] = set()
+    for hybrid in network.hybrid_nodes:
+        for parent in network.parents(hybrid):
+            if parent in seen_parents:
+                return False
+            seen_parents.add(parent)
+    return True
+
+
+@lru_cache(maxsize=128)
 def is_treechild(network: "DirectedPhyNetwork") -> bool:
     """
     Check if the network is tree-child.
