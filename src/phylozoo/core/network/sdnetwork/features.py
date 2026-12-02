@@ -5,6 +5,7 @@ This module provides functions to extract and identify features of semi-directed
 and mixed phylogenetic networks (e.g., blobs, omnians, etc.).
 """
 
+import warnings
 from functools import lru_cache
 from typing import Any, TypeVar, Union
 
@@ -12,6 +13,7 @@ from ...primitives.m_multigraph.features import (
     bi_edge_connected_components,
     cut_edges as graph_cut_edges,
     cut_vertices as graph_cut_vertices,
+    has_parallel_edges as graph_has_parallel_edges,
     source_components,
 )
 from .base import MixedPhyNetwork
@@ -19,7 +21,8 @@ from .sd_phynetwork import SemiDirectedPhyNetwork
 from phylozoo.utils.exceptions import (
     PhyloZooValueError,
     PhyloZooNetworkStructureError,
-    PhyloZooNotImplementedError,
+    PhyloZooTypeError,
+    PhyloZooWarning,
 )
 
 T = TypeVar("T")
@@ -313,11 +316,95 @@ def cut_vertices(network: MixedPhyNetwork) -> set[T]:
     return graph_cut_vertices(network._graph, data=False)
 
 
-def omnians(network: MixedPhyNetwork) -> set[T]:
-    """Stub for omnians function."""
-    raise PhyloZooNotImplementedError(
-        "Omnians are not yet implemented for mixed phylogenetic networks"
-    )
+@lru_cache(maxsize=128)
+def omnians(network: SemiDirectedPhyNetwork) -> set[T]:
+    """
+    Find all omnian nodes in a semi-directed phylogenetic network.
+
+    An omnian is a node with at least one outgoing directed edge and at most one incident
+    undirected edge :cite:`Holtgrefe2025c`. In a semi-directed network this is either a
+    node with one undirected edge and at least two outgoing directed edges, or a hybrid
+    node whose outgoing directed edge enters another hybrid node. Leaves are never
+    omnians. This generalizes omnians of directed networks (nodes whose children are all
+    hybrid nodes, see :func:`phylozoo.core.network.dnetwork.features.omnians`): in every
+    rooting of the network in which an omnian is not the root, all its children are
+    hybrid nodes.
+
+    Parameters
+    ----------
+    network : SemiDirectedPhyNetwork
+        The semi-directed phylogenetic network.
+
+    Returns
+    -------
+    set[T]
+        Set of omnian node identifiers.
+
+    Raises
+    ------
+    PhyloZooTypeError
+        If the network is not a SemiDirectedPhyNetwork (e.g. a plain MixedPhyNetwork).
+
+    Warns
+    -----
+    PhyloZooWarning
+        If the network contains parallel edges, as omnians are not defined for
+        networks with parallel edges in the original paper. Behavior may be unexpected.
+
+    Examples
+    --------
+    >>> from phylozoo.core.network.sdnetwork import SemiDirectedPhyNetwork
+    >>> # Nodes 5, 8 and 9 each have one undirected edge and two outgoing directed edges
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[
+    ...         (5, 4), (5, 6), (8, 4), (8, 6), (9, 4), (9, 6),
+    ...     ],
+    ...     undirected_edges=[(7, 5), (7, 8), (7, 9), (4, 1), (6, 2)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'})]
+    ... )
+    >>> sorted(omnians(net))
+    [5, 8, 9]
+
+    >>> # Hybrid node 4 has hybrid node 5 as its child, so 4 is an omnian
+    >>> net2 = SemiDirectedPhyNetwork(
+    ...     directed_edges=[(10, 4), (11, 4), (4, 5), (12, 5)],
+    ...     undirected_edges=[
+    ...         (10, 11), (10, 1), (11, 12), (12, 2), (13, 3), (13, 6), (13, 5),
+    ...     ],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'}),
+    ...            (6, {'label': 'D'})]
+    ... )
+    >>> sorted(omnians(net2))
+    [4]
+
+    >>> # A tree has no omnians
+    >>> net3 = SemiDirectedPhyNetwork(
+    ...     undirected_edges=[(4, 1), (4, 2), (4, 3)],
+    ...     nodes=[(1, {'label': 'A'}), (2, {'label': 'B'}), (3, {'label': 'C'})]
+    ... )
+    >>> omnians(net3)
+    set()
+
+    """
+    if not isinstance(network, SemiDirectedPhyNetwork):
+        raise PhyloZooTypeError(
+            f"omnians is only defined for SemiDirectedPhyNetwork, got {type(network).__name__}"
+        )
+
+    if graph_has_parallel_edges(network._graph):
+        warnings.warn(
+            "Network contains parallel edges. Omnians are not defined for networks "
+            "with parallel edges in the original paper (Holtgrefe et al., 2026). "
+            "Behavior may be unexpected. Proceed with care.",
+            PhyloZooWarning,
+            stacklevel=2,
+        )
+
+    return {
+        node
+        for node, (undirected, _incoming, outgoing) in network._graph.all_degrees().items()
+        if outgoing >= 1 and undirected <= 1
+    }
 
 
 def root_locations(

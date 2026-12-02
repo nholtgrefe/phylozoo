@@ -1,14 +1,22 @@
 """
-Tests for SemiDirectedPhyNetwork and MixedPhyNetwork features (cut_edges, cut_vertices).
+Tests for SemiDirectedPhyNetwork and MixedPhyNetwork features (cut_edges, cut_vertices,
+root_locations, omnians).
 
-This test suite covers the network-level cut_edges and cut_vertices functions,
-including caching behavior.
+This test suite covers the network-level cut_edges, cut_vertices, root_locations and omnians
+functions, including caching behavior.
 """
 
 import pytest
 
 from phylozoo.core.network.sdnetwork import SemiDirectedPhyNetwork, MixedPhyNetwork
-from phylozoo.core.network.sdnetwork.features import cut_edges, cut_vertices, root_locations
+from phylozoo.core.network.sdnetwork.features import (
+    cut_edges,
+    cut_vertices,
+    omnians,
+    root_locations,
+)
+from phylozoo.utils.exceptions import PhyloZooTypeError, PhyloZooWarning
+from tests.fixtures import sd_networks
 
 
 class TestCutEdgesSemiDirected:
@@ -562,3 +570,106 @@ class TestRootLocations:
         # Edges might be normalized, so check both orderings
         assert (1, 3, 0) in edge_tuples or (3, 1, 0) in edge_tuples
         assert (1, 3, 1) in edge_tuples or (3, 1, 1) in edge_tuples
+
+
+class TestOmniansSemiDirected:
+    """Test cases for omnians on semi-directed networks."""
+
+    def test_nodes_with_one_edge_and_outgoing_arcs(self) -> None:
+        """Nodes with one undirected edge and only outgoing arcs otherwise are omnians."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(5, 4), (5, 6), (8, 4), (8, 6), (9, 4), (9, 6)],
+            undirected_edges=[(7, 5), (7, 8), (7, 9), (4, 1), (6, 2)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"})],
+        )
+        assert omnians(net) == {5, 8, 9}
+
+    def test_hybrid_with_hybrid_child(self) -> None:
+        """A hybrid whose outgoing arc enters another hybrid is an omnian."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[(10, 4), (11, 4), (4, 5), (12, 5)],
+            undirected_edges=[(10, 11), (10, 1), (11, 12), (12, 2), (13, 3), (13, 6), (13, 5)],
+            nodes=[
+                (1, {"label": "A"}),
+                (2, {"label": "B"}),
+                (3, {"label": "C"}),
+                (6, {"label": "D"}),
+            ],
+        )
+        assert omnians(net) == {4}
+
+    def test_tree_has_no_omnians(self) -> None:
+        """Trees have no omnians."""
+        net = SemiDirectedPhyNetwork(
+            undirected_edges=[(4, 1), (4, 2), (4, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        assert omnians(net) == set()
+
+    def test_tree_child_network_has_no_omnians(self) -> None:
+        """Tree nodes with an undirected child edge and hybrids with tree children are not omnians."""
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[{"u": 5, "v": 4, "gamma": 0.6}, {"u": 6, "v": 4, "gamma": 0.4}],
+            undirected_edges=[(7, 5), (7, 6), (7, 8), (4, 2), (5, 10), (6, 11)],
+            nodes=[
+                (2, {"label": "A"}),
+                (8, {"label": "B"}),
+                (10, {"label": "C"}),
+                (11, {"label": "D"}),
+            ],
+        )
+        assert omnians(net) == set()
+
+    def test_network_with_parallel_edges_warns(self) -> None:
+        """omnians warns when the network has parallel edges."""
+        omnians.cache_clear()
+        with pytest.warns(PhyloZooWarning, match="parallel edges"):
+            omnians(sd_networks.LEVEL_1_SDNETWORK_PARALLEL_EDGES)
+
+    def test_strongly_tree_child_iff_no_omnians(self) -> None:
+        """
+        A semi-directed network has no omnians iff every rooting is tree-child, and the
+        omnians of each rooting (except the root) are the omnians of the network.
+        """
+        from phylozoo.core.network.dnetwork.classifications import is_treechild
+        from phylozoo.core.network.dnetwork.features import omnians as d_omnians
+        from phylozoo.core.network.sdnetwork.classifications import has_parallel_edges
+        from phylozoo.core.network.sdnetwork.derivations import to_d_network
+
+        checked_with_omnians = 0
+        for net in sd_networks.get_all_networks():
+            if net.number_of_nodes() < 3 or has_parallel_edges(net):
+                continue
+            sd_omnians = omnians(net)
+            checked_with_omnians += bool(sd_omnians)
+            node_locs, edge_locs, _ = root_locations(net)
+            all_treechild = True
+            for loc in [*node_locs, *edge_locs]:
+                rooted = to_d_network(net, loc)
+                all_treechild &= is_treechild(rooted)
+                rooted_omnians = {n for n in d_omnians(rooted) if n in net._graph.nodes()}
+                assert rooted_omnians - {loc} == sd_omnians - {loc}
+            assert all_treechild == (not sd_omnians)
+        assert checked_with_omnians > 0
+
+    def test_mixed_network_raises(self) -> None:
+        """omnians is only defined for SemiDirectedPhyNetwork, not MixedPhyNetwork."""
+        net = MixedPhyNetwork(
+            undirected_edges=[(4, 1), (4, 2), (4, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        with pytest.raises(PhyloZooTypeError):
+            omnians(net)
+
+    def test_caching(self) -> None:
+        """Test that omnians results are cached."""
+        net = SemiDirectedPhyNetwork(
+            undirected_edges=[(4, 1), (4, 2), (4, 3)],
+            nodes=[(1, {"label": "A"}), (2, {"label": "B"}), (3, {"label": "C"})],
+        )
+        omnians.cache_clear()
+        omnians(net)
+        omnians(net)
+        info = omnians.cache_info()
+        assert info.hits == 1
+        assert info.misses == 1

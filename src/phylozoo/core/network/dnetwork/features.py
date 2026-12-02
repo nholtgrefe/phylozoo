@@ -420,7 +420,7 @@ def omnians(network: DirectedPhyNetwork) -> set[T]:
 
     Examples
     --------
-    >>> # Network with omnians (nodes 5 and 8 both have all children as hybrids)
+    >>> # Network with omnians (nodes 5, 8 and 9 all have only hybrid children)
     >>> net = DirectedPhyNetwork(
     ...     edges=[
     ...         (7, 5), (7, 8), (7, 9),  # Root to tree nodes
