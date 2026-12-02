@@ -208,8 +208,9 @@ network is strongly tree-based (every rooting yields a tree-based directed netwo
 **Galled Networks**
 
 The :func:`~phylozoo.core.network.sdnetwork.classifications.is_galled` function checks if the network
-is galled, meaning each reticulation is in its own cycle. Galled networks have special
-properties that make them easier to analyze.
+is galled, meaning no hybrid node is an ancestor of another hybrid node in the same blob. It is
+currently only implemented for binary networks, and checks that the outgoing edge of every hybrid
+node is a cut-edge.
 
 .. code-block:: python
 

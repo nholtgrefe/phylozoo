@@ -636,27 +636,40 @@ class TestIsGalled:
             undirected_edges=[
                 (7, 5),
                 (7, 6),
-                (7, 9),  # Root to tree nodes
+                (7, 9),  # Tree node 7 joins the blob to leaf 9
                 (4, 8),  # Hybrid to tree node
                 (5, 10),
-                (5, 11),  # Tree node 5 has additional edges
-                (6, 12),
-                (6, 13),  # Tree node 6 has additional edges
+                (6, 11),
                 (8, 1),
                 (8, 2),
-                (9, 14),
-                (9, 15),  # Tree nodes to leaves
             ],
             nodes=[
                 (1, {"label": "A"}),
                 (2, {"label": "B"}),
-                (10, {"label": "C"}),
-                (11, {"label": "D"}),
-                (12, {"label": "E"}),
-                (13, {"label": "F"}),
-                (14, {"label": "G"}),
-                (15, {"label": "H"}),
+                (9, {"label": "C"}),
+                (10, {"label": "D"}),
+                (11, {"label": "E"}),
             ],
+        )
+        assert is_galled(net) is True
+
+    def test_is_galled_two_hybrids_in_one_blob(self) -> None:
+        """
+        Two hybrids in one blob, neither ancestral to the other (galled). An up-down path
+        h1 <- a - c -> h2 exists, but that only shows a common ancestor (regression).
+        """
+        net = SemiDirectedPhyNetwork(
+            directed_edges=[("a", "h1"), ("b", "h1"), ("c", "h2"), ("d", "h2")],
+            undirected_edges=[
+                ("a", "b"),
+                ("a", "c"),
+                ("b", "d"),
+                ("c", "A"),
+                ("d", "B"),
+                ("h1", "C"),
+                ("h2", "D"),
+            ],
+            nodes=[(x, {"label": x}) for x in "ABCD"],
         )
         assert is_galled(net) is True
 
@@ -672,26 +685,50 @@ class TestIsGalled:
             undirected_edges=[
                 (9, 5),
                 (9, 6),
-                (9, 8),  # Root to tree nodes
-                (5, 10),
-                (5, 11),  # Tree node 5 has additional edges
-                (6, 12),
-                (6, 13),  # Tree node 6 has additional edges
+                (9, 12),  # Tree node 9 to leaf
+                (5, 8),  # Tree node 8 below 5
+                (8, 10),
                 (7, 1),  # Hybrid 7 to leaf
-                (8, 14),
-                (8, 15),  # Tree node 8 to leaves
+                (6, 11),
             ],
             nodes=[
                 (1, {"label": "A"}),
                 (10, {"label": "B"}),
                 (11, {"label": "C"}),
                 (12, {"label": "D"}),
-                (13, {"label": "E"}),
-                (14, {"label": "F"}),
-                (15, {"label": "G"}),
             ],
         )
         assert is_galled(net) is False
+
+    def test_is_galled_raises_non_binary(self) -> None:
+        """Raises PhyloZooNotImplementedError for non-binary networks."""
+        from phylozoo.utils.exceptions import PhyloZooNotImplementedError
+        from tests.fixtures import sd_networks as sdn
+
+        with pytest.raises(PhyloZooNotImplementedError, match="non-binary"):
+            is_galled(sdn.SDTREE_NON_BINARY_SMALL)
+
+    def test_is_galled_matches_directed_on_fixtures(self) -> None:
+        """
+        For every directed fixture whose semi-directed network is binary, the
+        semi-directed network is galled iff the directed network is.
+        """
+        from phylozoo.core.network import DirectedPhyNetwork
+        from phylozoo.core.network.dnetwork.classifications import is_galled as d_is_galled
+        from phylozoo.core.network.dnetwork.derivations import to_sd_network
+        from tests.fixtures import directed_networks as dn
+
+        outcomes = set()
+        for dnet in vars(dn).values():
+            if not isinstance(dnet, DirectedPhyNetwork) or dnet.number_of_nodes() < 2:
+                continue
+            sdnet = to_sd_network(dnet)
+            if not is_binary(sdnet):
+                continue
+            result = is_galled(sdnet)
+            assert result == d_is_galled(dnet)
+            outcomes.add(result)
+        assert outcomes == {True, False}
 
 
 class TestIsStronglyTreechild:

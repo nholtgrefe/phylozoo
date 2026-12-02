@@ -9,7 +9,7 @@ from functools import lru_cache
 from typing import Any, TYPE_CHECKING
 
 from ...primitives.m_multigraph.features import has_parallel_edges as graph_has_parallel_edges
-from .features import blobs
+from .features import blobs, cut_edges
 from ....utils.exceptions import PhyloZooNotImplementedError
 
 if TYPE_CHECKING:
@@ -274,8 +274,10 @@ def is_galled(network: "SemiDirectedPhyNetwork") -> bool:
     """
     Check if the network is galled.
 
-    A network is galled if no hybrid node is ancestral to another hybrid node in the same blob.
-    A hybrid node is ancestral to another one if there exists an up-down path from one to the other.
+    A network is galled if no hybrid node is ancestral to another hybrid node in the same
+    blob. In a semi-directed network, a hybrid node h1 is ancestral to a hybrid node h2 if
+    there is a semi-directed path from h1 to h2 (a path that may use undirected edges in
+    either direction and directed edges only forwards).
 
     Parameters
     ----------
@@ -287,8 +289,20 @@ def is_galled(network: "SemiDirectedPhyNetwork") -> bool:
     bool
         True if the network is galled, False otherwise.
 
+    Raises
+    ------
+    PhyloZooNotImplementedError
+        If the network is non-binary.
+
     Notes
     -----
+    A network is galled if and only if the outgoing edge of every hybrid node is a
+    cut-edge. If the outgoing edge (h, c) of a hybrid node h is not a cut-edge, it lies on a
+    cycle, which has to return to h through another hybrid node below c in the same blob.
+    Conversely, if h is ancestral to a hybrid node in its own blob, the outgoing edge of h
+    lies on a cycle through both. This function computes the cut-edges once and checks the
+    outgoing edge of each hybrid node.
+
     For empty networks or networks with no hybrid nodes, this function returns True.
     All trees are galled networks.
 
@@ -318,6 +332,18 @@ def is_galled(network: "SemiDirectedPhyNetwork") -> bool:
     >>> is_galled(net)
     True
 
+    >>> # Two hybrids in one blob, neither ancestral to the other (galled)
+    >>> net = SemiDirectedPhyNetwork(
+    ...     directed_edges=[("a", "h1"), ("b", "h1"), ("c", "h2"), ("d", "h2")],
+    ...     undirected_edges=[
+    ...         ("a", "b"), ("a", "c"), ("b", "d"),
+    ...         ("c", "A"), ("d", "B"), ("h1", "C"), ("h2", "D"),
+    ...     ],
+    ...     nodes=[(x, {'label': x}) for x in "ABCD"]
+    ... )
+    >>> is_galled(net)
+    True
+
     >>> # Network with hybrid ancestral to another hybrid in same blob (not galled)
     >>> net = SemiDirectedPhyNetwork(
     ...     directed_edges=[
@@ -334,40 +360,26 @@ def is_galled(network: "SemiDirectedPhyNetwork") -> bool:
     >>> is_galled(net)
     False
     """
-    from ...primitives.m_multigraph.features import has_updown_path
-
-    if network.number_of_nodes() == 0:
+    if network.number_of_nodes() <= 1:
         return True
+    if not is_binary(network):
+        raise PhyloZooNotImplementedError("is_galled is not implemented for non-binary networks.")
 
     hybrid_nodes = network.hybrid_nodes
-
-    # If no hybrid nodes, network is galled (it's a tree)
     if not hybrid_nodes:
         return True
 
-    # Get all blobs
-    blob_list: Any = blobs(network, trivial=False, leaves=False)
-
-    # Check each blob
-    for blob_set in blob_list:
-        # Get hybrid nodes in this blob
-        hybrids_in_blob = [h for h in hybrid_nodes if h in blob_set]
-
-        # If there's only one hybrid in the blob, it can't be ancestral to another
-        if len(hybrids_in_blob) <= 1:
-            continue
-
-        # Check if any hybrid in this blob is ancestral to another hybrid in the same blob
-        # (i.e., there exists an up-down path from one to the other)
-        for h1 in hybrids_in_blob:
-            for h2 in hybrids_in_blob:
-                if h1 != h2:
-                    # Check if there's an up-down path from h1 to h2; only existence
-                    # matters here, so stop at the first one rather than collecting
-                    # every vertex on every such path.
-                    if has_updown_path(network._graph, h1, h2):
-                        return False
-
+    cut_edge_set = {frozenset((u, v)) for u, v, _key in cut_edges(network)}
+    for hybrid in hybrid_nodes:
+        # A hybrid node has exactly one outgoing edge: directed if its child is a hybrid
+        # node, undirected otherwise.
+        children = [v for _u, v in network.incident_child_edges(hybrid, keys=False, data=False)]
+        children += [
+            v if u == hybrid else u
+            for u, v in network.incident_undirected_edges(hybrid, keys=False, data=False)
+        ]
+        if frozenset((hybrid, children[0])) not in cut_edge_set:
+            return False
     return True
 
 
