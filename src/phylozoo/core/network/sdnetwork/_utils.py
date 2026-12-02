@@ -292,13 +292,15 @@ def _suppress_deg2_nodes(
             if len(undirected_edges) + len(directed_in) + len(directed_out) != 2:
                 continue
 
-            # Build edges_info for merging
+            # Build edges_info for merging. The order (directed_in, undirected, directed_out)
+            # must match mm_suppress_degree2_node, and the merge helper takes gamma from the
+            # second edge: this puts an outgoing (hybrid) edge second, so its gamma is kept.
             edges_info: list[dict[str, Any]] = []
             for u, v, key, data in directed_in:
                 edges_info.append(data or {})
-            for u, v, key, data in directed_out:
-                edges_info.append(data or {})
             for u, v, key, data in undirected_edges:
+                edges_info.append(data or {})
+            for u, v, key, data in directed_out:
                 edges_info.append(data or {})
 
             if len(edges_info) != 2:

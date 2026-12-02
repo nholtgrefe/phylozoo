@@ -131,3 +131,41 @@ class TestToSDNetwork:
             (u, v) for u, v, _ in sdnet._graph._directed.edges(keys=True)
         }
         assert directed_edges == {(5, 4), (6, 4)}
+
+
+class TestToSDNetworkGamma:
+    """Gamma values on hybrid edges survive root suppression (regression)."""
+
+    # Rooted network whose LSA has a hybrid child: suppressing the LSA merges a tree edge
+    # with an outgoing hybrid edge.
+    ENEWICK = (
+        "(((((l3:0.147346075,t8:0.147346075):1.773607105)#H8:0::0.5831863447,"
+        "(t3:0.139698741,l4:0.139698741):1.781254439):0.100809606,"
+        "#H8:0.100809606::0.4168136553):1.354497721);"
+    )
+
+    @staticmethod
+    def _assert_gamma_invariant(sdnet: SemiDirectedPhyNetwork) -> None:
+        incoming: dict = {}
+        for _u, v, _k, data in sdnet._graph._directed.edges(keys=True, data=True):
+            incoming.setdefault(v, []).append(data.get("gamma"))
+        for node, gammas in incoming.items():
+            assert len(gammas) >= 2, f"directed edge into non-hybrid node {node}"
+            assert all(g is not None for g in gammas), f"partial gamma at {node}: {gammas}"
+            assert sum(gammas) == pytest.approx(1.0)
+
+    def test_merged_edge_keeps_hybrid_gamma(self) -> None:
+        """The edge created by suppressing the LSA keeps the hybrid edge's gamma."""
+        dnet = DirectedPhyNetwork.from_string(self.ENEWICK, format="enewick")
+        sdnet = to_sd_network(dnet)
+
+        edges = sorted(
+            (data.get("gamma"), data.get("branch_length"))
+            for _u, _v, _k, data in sdnet._graph._directed.edges(keys=True, data=True)
+        )
+        assert len(edges) == 2
+        assert edges[0][0] == pytest.approx(0.4168136553)
+        assert edges[0][1] == pytest.approx(0.201619212)
+        assert edges[1][0] == pytest.approx(0.5831863447)
+        assert edges[1][1] == pytest.approx(0.0)
+        self._assert_gamma_invariant(sdnet)
